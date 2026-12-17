@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ảnh báo cáo hạ tầng kỹ thuật</title>
+<meta name="claude:search" content="Công cụ vẽ ảnh báo cáo hạ tầng kỹ thuật trên nền bản đồ quy hoạch sử dụng đất. Người dùng mở bản vẽ AutoCAD DWG/DXF (chọn layer), ảnh hoặc PDF nền, vẽ tuyến đường nổi bật kèm tên, lộ giới, hướng liên kết, đặt kí hiệu bãi đỗ xe, bến xe kèm diện tích, tạo chú thích và mặt cắt ngang đường có kích thước, rồi xuất PNG. Giống một trình biên tập bản đồ chuyên đề kiểu GIS hay AutoCAD đơn giản, giao diện trắng với thanh công cụ và bảng thuộc tính.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8eef1);--mut:light-dark(#5b6770,#93a4ae);
+--pan:light-dark(#e3ecf0,#18262e);--line:light-dark(#c9d6dd,#2a3a44);--pri:#2e6f8e;--red:#e3120b;
+--stage:light-dark(#d5dde1,#0b1216);--field:light-dark(#fff,#0f1d24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 11px;cursor:pointer;min-height:34px}
+button:hover{border-color:var(--pri)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+button.del{color:var(--red)}
+header{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font:600 21px/1.05 "Source Serif 4",Georgia,serif;margin:0;display:flex;align-items:center;gap:10px;white-space:nowrap}
+header h1 i{display:inline-block;width:12px;height:22px;background:var(--red)}
+.cats{display:flex;gap:4px;overflow-x:auto;flex:1}
+.cats button{flex:none;white-space:nowrap;border-radius:20px;padding:5px 12px;min-height:30px;font-size:13px}
+.cats button[disabled]{opacity:.5;cursor:not-allowed}
+.cats small{font-size:11px;opacity:.8}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.views{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.views button{border:0;border-radius:0}
+main{flex:1;display:flex;min-height:0}
+.view{flex:1;display:grid;grid-template-columns:196px minmax(0,1fr) 300px;min-height:0}
+.view[hidden]{display:none}
+aside{background:var(--pan);overflow:auto;padding:10px}
+aside h3{font-size:12px;font-weight:700;margin:12px 0 6px;color:var(--mut)}
+aside h3:first-child{margin-top:0}
+.tools{display:grid;gap:4px}
+.tools button{display:flex;align-items:center;gap:8px;text-align:left;justify-content:flex-start}
+.tools kbd{margin-left:auto;font:11px Inter;opacity:.6}
+.tools svg{flex:none}
+.palette{display:grid;gap:3px}
+.palette button{display:flex;align-items:center;gap:8px;text-align:left;font-size:12.5px;padding:5px 8px;min-height:30px}
+.sw{width:26px;height:8px;border-radius:4px;flex:none;box-shadow:0 0 0 2px var(--c2) inset}
+#stage{position:relative;background:var(--stage);overflow:hidden;touch-action:none}
+#map{width:100%;height:100%;display:block;cursor:crosshair;user-select:none}
+#map.sel{cursor:default}#map.pan{cursor:grab}
+#empty{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}#empty[hidden]{display:none}
+#empty div{pointer-events:auto;background:var(--bg);padding:22px;border-radius:10px;max-width:360px;text-align:center;box-shadow:0 4px 18px #0003}
+.hint{position:absolute;left:10px;bottom:10px;background:#000b;color:#fff;font-size:12.5px;padding:6px 10px;border-radius:6px;pointer-events:none;max-width:calc(100% - 20px)}
+.hint:empty{display:none}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:4px}
+.zoom button{width:36px;padding:0;background:var(--bg)}
+#props label{display:grid;gap:3px;font-size:12.5px;color:var(--mut);margin-bottom:8px}
+#props label.ck{display:flex;align-items:center;gap:8px;color:var(--ink)}
+#props label.c{grid-template-columns:1fr 46px;align-items:center}
+input,select,textarea{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:16px;width:100%}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri)}
+input[type=color]{padding:1px;height:32px}
+input[type=range]{padding:0;accent-color:var(--pri)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.btns button{padding:5px 9px;min-height:32px;font-size:13px}
+.ptitle{font:600 17px/1.2 "Source Serif 4",Georgia,serif;margin:0 0 10px;color:var(--ink)}
+.note{font-size:12.5px;color:var(--mut);margin:4px 0 10px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+td,th{border-bottom:1px solid var(--line);padding:4px 3px;text-align:left}
+th{color:var(--mut);font-weight:600}
+.scroll{overflow-x:auto}
+footer{display:flex;gap:16px;padding:4px 14px;font-size:12px;color:var(--mut);border-top:1px solid var(--line);flex-wrap:wrap}
+footer b{color:var(--ink);font-weight:600}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;z-index:20;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+/* section view */
+#secView{grid-template-columns:360px minmax(0,1fr)}
+#secForm .part{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px;display:grid;gap:6px}
+#secForm .part .top{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:6px;align-items:center}
+#secForm .part .opts{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px}
+#secForm .part .opts label{display:flex;gap:5px;align-items:center}
+#secForm .part .opts input[type=number]{width:62px;padding:3px 6px}
+#secForm .mini{display:flex;gap:2px}
+#secForm .mini button{min-height:30px;padding:0 7px}
+#secForm label{display:grid;gap:3px;font-size:12.5px;color:var(--mut);margin-bottom:8px}
+#secForm label.ck{display:flex;align-items:center;gap:8px;color:var(--ink)}
+#secPrev{background:var(--stage);overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px}
+#secPrev .sheet{background:#fff;border-radius:6px;box-shadow:0 2px 12px #0002;padding:10px}
+#secPrev .sheet svg{width:100%;height:auto;display:block}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:18px;max-width:340px}
+dialog::backdrop{background:#0006}
+#cadDlg{max-width:min(1100px,96vw);width:1100px;padding:0}
+#cadDlg .cw{display:grid;grid-template-columns:minmax(0,1fr) 330px;max-height:88vh}
+#cadDlg .pv{background:var(--stage);display:grid;place-items:center;padding:12px;min-height:300px;overflow:auto}
+#cadDlg .pv canvas{max-width:100%;max-height:70vh;background:#fff;box-shadow:0 2px 10px #0003}
+#cadDlg .op{padding:14px;overflow:auto;display:grid;gap:8px;align-content:start}
+#cadDlg .op label{display:grid;gap:3px;font-size:12.5px;color:var(--mut)}
+#cadDlg .op label.ck{display:flex;align-items:center;gap:8px;color:var(--ink)}
+#cadDlg .lays{border:1px solid var(--line);border-radius:6px;max-height:240px;overflow:auto;padding:4px}
+#cadDlg .lays label{display:flex;align-items:center;gap:7px;color:var(--ink);padding:3px 4px;font-size:13px}
+#cadDlg .lays i{width:12px;height:12px;border-radius:2px;flex:none;border:1px solid #0003}
+#cadDlg .lays small{margin-left:auto;color:var(--mut)}
+#cadDlg .ft{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px;border-top:1px solid var(--line)}
+@media(max-width:800px){#cadDlg .cw{grid-template-columns:1fr}}
+@media(max-width:900px){
+ body{overflow:auto}
+ main{display:block}
+ .view{grid-template-columns:1fr;grid-template-rows:auto 70vh auto}
+ #secView{grid-template-rows:auto auto}
+ aside .tools{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+ <h1><i></i>Ảnh báo cáo HTKT</h1>
+ <nav class="cats" id="cats" aria-label="Hạng mục"></nav>
+ <div class="views" role="tablist">
+  <button id="vMap" class="on" role="tab">Bản đồ</button>
+  <button id="vSec" role="tab">Mặt cắt ngang</button>
+ </div>
+ <div class="acts">
+  <button id="bOpen">Mở nền…</button>
+  <button id="bSaveP">Lưu dự án</button>
+  <button id="bLoadP">Mở dự án</button>
+  <button id="bExport" class="pri">Xuất PNG</button>
+ </div>
+ <input type="file" id="fBg" accept="image/*,.pdf,application/pdf,.dwg,.dxf" hidden>
+ <input type="file" id="fProj" accept=".json,application/json" hidden>
+</header>
+
+<main>
+ <section class="view" id="mapView">
+  <aside>
+   <h3>Công cụ</h3>
+   <div class="tools" id="tools"></div>
+   <div id="pal"></div>
+  </aside>
+  <div id="stage">
+   <svg id="map" xmlns="http://www.w3.org/2000/svg">
+    <defs id="defs"></defs>
+    <g id="vp"><rect id="paper" fill="#fff"/><image id="bg" preserveAspectRatio="none"/><g id="objs"></g><g id="ov"></g></g>
+   </svg>
+   <div id="empty" hidden><div><p class="ptitle">Chưa có nền bản đồ</p><p class="note">Mở bản vẽ AutoCAD (DWG, DXF), ảnh JPG/PNG hoặc file PDF bản đồ quy hoạch sử dụng đất / kiến trúc cảnh quan, hoặc kéo thả file vào đây.</p><button class="pri" id="bOpen2">Mở nền bản đồ…</button></div></div>
+   <div class="zoom"><button id="zIn" aria-label="Phóng to">+</button><button id="zOut" aria-label="Thu nhỏ">−</button><button id="zFit" aria-label="Vừa khung" title="Vừa khung">⤢</button></div>
+   <div class="hint" id="hint"></div>
+  </div>
+  <aside id="props"></aside>
+ </section>
+
+ <section class="view" id="secView" hidden>
+  <aside id="secForm"></aside>
+  <div id="secPrev"></div>
+ </section>
+</main>
+
+<footer><span>Tọa độ: <b id="stXY">–</b></span><span>Tỉ lệ nền: <b id="stScale">chưa đặt</b></span><span>Thu phóng: <b id="stZoom">100%</b></span><span id="stNote"></span></footer>
+<div id="toast" role="status"></div>
+<svg id="measure" width="0" height="0" style="position:absolute;visibility:hidden" aria-hidden="true"><path id="mPath"/></svg>
+<dialog id="cadDlg"><div class="cw"><div class="pv"><canvas id="cadCv"></canvas></div><div class="op" id="cadOp"></div></div><div class="ft"><span class="note" id="cadInfo" style="margin:0 auto 0 0;align-self:center"></span><button id="cadCancel">Hủy</button><button class="pri" id="cadOk">Dùng làm nền</button></div></dialog>
+<dialog id="dlg"><form method="dialog"><p class="ptitle" id="dlgT"></p><label id="dlgL" style="display:grid;gap:4px;margin-bottom:12px"></label><div class="btns" style="justify-content:flex-end"><button value="cancel">Hủy</button><button value="ok" class="pri">Đồng ý</button></div></form></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const NS='http://www.w3.org/2000/svg';
+const FONT='Arial, Helvetica, sans-serif';
+const KEY='htkt-anh-bao-cao.v1';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(n,d=2)=>Number(n).toLocaleString('vi-VN',{maximumFractionDigits:d});
+const uid=()=>Math.random().toString(36).slice(2,9);
+const r2=n=>Math.round(n*100)/100;
+
+/* ---------- catalogues ---------- */
+const CATS=[['gt','Giao thông',1],['tnm','Thoát nước mưa'],['cn','Cấp nước'],['tnt','Thoát nước thải'],['ctr','Chất thải rắn'],['cd','Cấp điện'],['vt','Viễn thông']];
+const ROAD_CLS=[
+ {id:'caotoc',name:'Đường cao tốc',color:'#c2185b',casing:'#4a0820',w:15},
+ {id:'truc',name:'Đường trục chính đô thị',color:'#e53935',casing:'#6d0000',w:13},
+ {id:'chinh',name:'Đường chính đô thị',color:'#fb8c00',casing:'#6b3500',w:11},
+ {id:'lkv',name:'Đường liên khu vực',color:'#fdd835',casing:'#6e5a00',w:10},
+ {id:'ckv',name:'Đường chính khu vực',color:'#00acc1',casing:'#004d57',w:9},
+ {id:'kv',name:'Đường khu vực',color:'#1e88e5',casing:'#0a3d80',w:8},
+ {id:'pkv',name:'Đường phân khu vực',color:'#8e24aa',casing:'#3e0c4d',w:7},
+ {id:'nb',name:'Đường nội bộ',color:'#ffffff',casing:'#455a64',w:5},
+ {id:'dk',name:'Đường dự kiến / mở rộng',color:'#ff7043',casing:'#8a2a0c',w:8,dash:true},
+ {id:'sat',name:'Đường sắt',color:'#ffffff',casing:'#1a1a1a',w:6,rail:true},
+];
+const clsOf=id=>ROAD_CLS.find(c=>c.id===id);
+const SYM={
+ parking:{name:'Bãi đỗ xe',c:'#1565c0'},
+ truck:{name:'Bãi đỗ xe tải',c:'#0d47a1'},
+ busst:{name:'Bến xe khách',c:'#6a1b9a'},
+ busstop:{name:'Điểm dừng xe buýt',c:'#2e7d32'},
+ gas:{name:'Trạm xăng dầu',c:'#c62828'},
+ bridge:{name:'Cầu',c:'#37474f'},
+ junction:{name:'Nút giao thông',c:'#d84315'},
+ port:{name:'Bến thủy / cảng',c:'#00838f'},
+};
+const AREA={
+ parking:{name:'Bãi đỗ xe',c:'#1e88e5',icon:'parking'},
+ truck:{name:'Bãi đỗ xe tải',c:'#0d47a1',icon:'truck'},
+ busst:{name:'Bến xe khách',c:'#8e24aa',icon:'busst'},
+ gas:{name:'Trạm xăng dầu',c:'#e53935',icon:'gas'},
+ other:{name:'Công trình giao thông khác',c:'#00897b',icon:''},
+};
+const PART={
+ sidewalk:{name:'Vỉa hè',s:'VH'},road:{name:'Lòng đường',s:'LĐ'},median:{name:'Dải phân cách',s:'DPC'},
+ green:{name:'Dải cây xanh',s:'CX'},bike:{name:'Làn xe đạp',s:'XĐ'},parkl:{name:'Làn đỗ xe',s:'ĐX'}};
+const SEC_PRE={
+ '13':[['sidewalk',3],['road',7],['sidewalk',3]],
+ '16':[['sidewalk',4],['road',8],['sidewalk',4]],
+ '20,5':[['sidewalk',5],['road',10.5],['sidewalk',5]],
+ '24':[['sidewalk',5],['road',14],['sidewalk',5]],
+ '30':[['sidewalk',6],['road',7.5],['median',3],['road',7.5],['sidewalk',6]],
+ '40':[['sidewalk',6],['road',11.25],['median',5.5],['road',11.25],['sidewalk',6]],
+ '60':[['sidewalk',7],['road',8],['green',3],['road',11],['median',2],['road',11],['green',3],['road',8],['sidewalk',7]],
+};
+const roadLike=t=>t==='road'||t==='bike'||t==='parkl';
+function mkSection(name,key){
+ const pre=SEC_PRE[key]||SEC_PRE['30'];const hasMed=pre.some(p=>p[0]==='median');
+ return {name,cap:'',setL:6,setR:6,bld:true,cars:true,slope:true,ctr:'',parts:pre.map(([t,w])=>({t,w,tree:t==='sidewalk'||t==='green',lamp:(t==='median')||(t==='sidewalk'&&!hasMed),lanes:0}))};
+}
+
+/* ---------- state ---------- */
+const defaultState=()=>({bg:null,bgOp:1,bgGray:false,scale:null,objects:[],sections:[mkSection('MẶT CẮT 1-1','30')],secIdx:0,exportScale:1,exportArea:'all',name:'so-do-giao-thong'});
+let S=defaultState();
+let view={tx:0,ty:0,k:1},tool='select',sel=null,draft=null,scaleDraft=null,drag=null,space=false,lastP={x:0,y:0};
+let curCls='chinh',curSym='parking',curArea='parking';
+const undoS=[],redoS=[];
+const U=()=>(S.bg?Math.max(S.bg.w,S.bg.h):2000)/1000;
+const get=id=>S.objects.find(o=>o.id===id);
+
+const svg=$('#map'),vp=$('#vp'),bgEl=$('#bg'),objsG=$('#objs'),ovG=$('#ov'),stage=$('#stage'),props=$('#props');
+
+function snapshot(){const {bg,...rest}=S;return JSON.stringify(rest)}
+function restore(j){const bg=S.bg;S=Object.assign(defaultState(),JSON.parse(j));S.bg=bg;if(sel&&!get(sel))sel=null;renderAll()}
+function commit(){undoS.push(snapshot());if(undoS.length>120)undoS.shift();redoS.length=0}
+function doUndo(){if(!undoS.length)return toast('Không còn thao tác để hoàn tác');redoS.push(snapshot());restore(undoS.pop())}
+function doRedo(){if(!redoS.length)return;undoS.push(snapshot());restore(redoS.pop())}
+
+let pT=0,bgSaved='';
+function persist(){clearTimeout(pT);pT=setTimeout(()=>{
+ try{localStorage.setItem(KEY,snapshot())}catch(e){}
+ try{if(S.bg&&bgSaved!==S.bg.src){localStorage.setItem(KEY+'.bg',JSON.stringify(S.bg));bgSaved=S.bg.src}if(!S.bg)localStorage.removeItem(KEY+'.bg')}
+ catch(e){$('#stNote').textContent='Nền quá lớn để tự lưu trong trình duyệt — hãy dùng “Lưu dự án”.'}
+},500)}
+
+let tT=0;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2600)}
+
+/* ---------- geometry ---------- */
+const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y}),len=v=>Math.hypot(v.x,v.y),unit=v=>{const l=len(v)||1;return{x:v.x/l,y:v.y/l}};
+const P=p=>`${r2(p.x)},${r2(p.y)}`;
+function pathD(pts,smooth){
+ if(!pts.length)return'';
+ if(!smooth||pts.length<3)return'M'+pts.map(P).join('L');
+ let d='M'+P(pts[0]);
+ for(let i=0;i<pts.length-1;i++){
+  const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||p2;
+  const c1={x:p1.x+(p2.x-p0.x)/6,y:p1.y+(p2.y-p0.y)/6},c2={x:p2.x-(p3.x-p1.x)/6,y:p2.y-(p3.y-p1.y)/6};
+  d+=`C${P(c1)} ${P(c2)} ${P(p2)}`;
+ }
+ return d;
+}
+const mPath=$('#mPath');
+function measure(d){mPath.setAttribute('d',d);return mPath}
+function bbox(pts){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of pts){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}return{x:x0,y:y0,w:x1-x0,h:y1-y0}}
+function polyArea(pts){let a=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];a+=p.x*q.y-q.x*p.y}return a/2}
+function centroid(pts){const A=polyArea(pts);if(Math.abs(A)<1e-6){const b=bbox(pts);return{x:b.x+b.w/2,y:b.y+b.h/2}}let cx=0,cy=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length],f=p.x*q.y-q.x*p.y;cx+=(p.x+q.x)*f;cy+=(p.y+q.y)*f}return{x:cx/(6*A),y:cy/(6*A)}}
+function roadLenPx(o){return measure(pathD(o.pts,o.smooth)).getTotalLength()}
+const areaM2=o=>S.scale?Math.abs(polyArea(o.pts))*S.scale*S.scale:null;
+const areaText=o=>{if(o.type==='area'){const v=o.auto&&S.scale?areaM2(o):parseFloat(o.area);return isNaN(v)||v==null?'':`S = ${fmt(v,v>=100?0:1)} m²`}const v=parseFloat(String(o.area).replace(/\./g,'').replace(',','.'));return o.area===''||isNaN(v)?(o.area||''):`S = ${fmt(v,v>=100?0:1)} m²`};
+
+/* ---------- drawing primitives ---------- */
+const T=(x,y,t,fs,o={})=>`<text x="${r2(x)}" y="${r2(y)}" font-family="${FONT}" font-size="${r2(fs)}" text-anchor="${o.a||'middle'}" font-weight="${o.b?700:400}" fill="${o.fill||'#111'}"${o.halo!==false?` stroke="${o.halo||'#fff'}" stroke-width="${r2(fs*.24)}" stroke-linejoin="round" paint-order="stroke"`:''}${o.extra||''}>${esc(t)}</text>`;
+function icon(kind,s){
+ const c=(SYM[kind]||{c:'#455a64'}).c,h=s/2,w=r2(s*.07);
+ const box=`<rect x="${-h}" y="${-h}" width="${s}" height="${s}" rx="${r2(s*.18)}" fill="${c}" stroke="#fff" stroke-width="${w}"/>`;
+ const bus=(sc=1)=>`<g transform="scale(${sc})"><rect x="${r2(-s*.32)}" y="${r2(-s*.3)}" width="${r2(s*.64)}" height="${r2(s*.5)}" rx="${r2(s*.06)}" fill="#fff"/><rect x="${r2(-s*.26)}" y="${r2(-s*.24)}" width="${r2(s*.52)}" height="${r2(s*.17)}" fill="${c}"/><circle cx="${r2(-s*.17)}" cy="${r2(s*.22)}" r="${r2(s*.075)}" fill="${c}" stroke="#fff" stroke-width="${r2(s*.04)}"/><circle cx="${r2(s*.17)}" cy="${r2(s*.22)}" r="${r2(s*.075)}" fill="${c}" stroke="#fff" stroke-width="${r2(s*.04)}"/></g>`;
+ switch(kind){
+  case 'parking':return box+`<text y="${r2(s*.3)}" font-family="${FONT}" font-size="${r2(s*.82)}" font-weight="700" fill="#fff" text-anchor="middle">P</text>`;
+  case 'truck':return box+`<text y="${r2(s*.12)}" font-family="${FONT}" font-size="${r2(s*.6)}" font-weight="700" fill="#fff" text-anchor="middle">P</text><rect x="${r2(-s*.34)}" y="${r2(s*.18)}" width="${r2(s*.42)}" height="${r2(s*.16)}" fill="#fff"/><rect x="${r2(s*.1)}" y="${r2(s*.22)}" width="${r2(s*.22)}" height="${r2(s*.12)}" fill="#fff"/>`;
+  case 'busst':return box+bus();
+  case 'busstop':return `<circle r="${h}" fill="${c}" stroke="#fff" stroke-width="${w}"/>`+bus(.85);
+  case 'gas':return box+`<rect x="${r2(-s*.26)}" y="${r2(-s*.32)}" width="${r2(s*.32)}" height="${r2(s*.62)}" rx="${r2(s*.04)}" fill="#fff"/><rect x="${r2(-s*.21)}" y="${r2(-s*.26)}" width="${r2(s*.22)}" height="${r2(s*.15)}" fill="${c}"/><path d="M${r2(s*.06)},${r2(-s*.14)}h${r2(s*.12)}v${r2(s*.32)}a${r2(s*.05)},${r2(s*.05)} 0 0 0 ${r2(s*.1)},0v${r2(-s*.3)}l${r2(-s*.08)},${r2(-s*.1)}" fill="none" stroke="#fff" stroke-width="${r2(s*.06)}"/>`;
+  case 'bridge':return box+`<path d="M${r2(-s*.3)},${r2(-s*.32)}Q${r2(-s*.08)},0 ${r2(-s*.3)},${r2(s*.32)}M${r2(s*.3)},${r2(-s*.32)}Q${r2(s*.08)},0 ${r2(s*.3)},${r2(s*.32)}" fill="none" stroke="#fff" stroke-width="${r2(s*.09)}" stroke-linecap="round"/>`;
+  case 'junction':return `<circle r="${h}" fill="#fff" stroke="${c}" stroke-width="${r2(s*.14)}"/><circle r="${r2(s*.16)}" fill="${c}"/>`;
+  case 'port':return box+`<path d="M0,${r2(-s*.32)}v${r2(s*.6)}M${r2(-s*.3)},${r2(s*.05)}a${r2(s*.3)},${r2(s*.25)} 0 0 0 ${r2(s*.6)},0M${r2(-s*.14)},${r2(-s*.18)}h${r2(s*.28)}" fill="none" stroke="#fff" stroke-width="${r2(s*.08)}" stroke-linecap="round"/>`;
+ }
+ return box;
+}
+function labelBlock(x,y,lines,fs,o={}){
+ let s='';lines.forEach((t,i)=>{if(t)s+=T(x,y+i*fs*1.18,t,i?fs*.92:fs,{b:i===0,fill:o.fill||'#111'})});return s;
+}
+
+/* ---------- object renderers ---------- */
+function roadLabel(o){return[o.name,o.lg!==''&&o.lg!=null?`LG ${String(o.lg).replace('.',',')}m`:''].filter(Boolean).join(' - ')}
+function drawRoad(o){
+ const pts=o.pts;if(pts.length<2)return'';
+ const d=pathD(pts,o.smooth),w=+o.w||6,cw=o.casing?Math.max(1,w*.2):0,u=U();
+ const b=bbox(pts),pad=w*5;
+ let s=`<g data-id="${o.id}">`;
+ if(o.glow)s+=`<filter id="gf-${o.id}" filterUnits="userSpaceOnUse" x="${r2(b.x-pad)}" y="${r2(b.y-pad)}" width="${r2(b.w+2*pad)}" height="${r2(b.h+2*pad)}"><feGaussianBlur stdDeviation="${r2(w*.75)}"/></filter><path d="${d}" fill="none" stroke="${o.glowColor||o.color}" stroke-width="${r2(w*2.3)}" stroke-linecap="round" stroke-linejoin="round" opacity=".85" filter="url(#gf-${o.id})"/>`;
+ if(o.shadow)s+=`<path d="${d}" transform="translate(${r2(w*.25)},${r2(w*.35)})" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${r2(w+2*cw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+ if(cw)s+=`<path d="${d}" fill="none" stroke="${o.casingColor}" stroke-width="${r2(w+2*cw)}" stroke-linecap="${o.rail?'butt':'round'}" stroke-linejoin="round"/>`;
+ const dash=o.rail?` stroke-dasharray="${r2(w*2.2)} ${r2(w*2.2)}"`:o.dash?` stroke-dasharray="${r2(w*1.6)} ${r2(w*.9)}"`:'';
+ if(o.dash&&cw&&!o.rail)s+=`<path d="${d}" fill="none" stroke="#fff" stroke-width="${r2(w)}" stroke-linejoin="round"/>`;
+ s+=`<path d="${d}" fill="none" stroke="${o.color}" stroke-width="${r2(w)}" stroke-linecap="${o.rail?'butt':'round'}" stroke-linejoin="round"${dash}/>`;
+ if(o.center&&!o.rail)s+=`<path d="${d}" fill="none" stroke="#fff" stroke-width="${r2(Math.max(.6,w*.08))}" stroke-dasharray="${r2(w*1.3)} ${r2(w*.9)}"/>`;
+ // flow arrows
+ if(o.flow&&o.flow!=='none'){
+  const mp=measure(d),L=mp.getTotalLength(),gap=Math.max(w*9,40*u),a=w*.42;
+  for(let t=gap/2,i=0;t<L-a;t+=gap,i++){
+   const p=mp.getPointAtLength(t),q=mp.getPointAtLength(Math.min(L,t+1));let ang=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI;
+   let off=0;if(o.flow==='back')ang+=180;if(o.flow==='both'){off=w*.22*(i%2?1:-1);if(i%2)ang+=180}
+   s+=`<g transform="translate(${r2(p.x)},${r2(p.y)}) rotate(${r2(ang)}) translate(0,${r2(off)})"><path d="M${r2(a)},0L${r2(-a*.7)},${r2(-a*.75)}L${r2(-a*.25)},0L${r2(-a*.7)},${r2(a*.75)}Z" fill="${o.flowColor||'#fff'}" stroke="#000" stroke-opacity=".45" stroke-width="${r2(w*.04)}"/></g>`;
+  }
+ }
+ s+=`<path d="${d}" fill="none" stroke="transparent" stroke-width="${r2(w+2*cw+10*u)}" class="hit"/>`;
+ // link arrows
+ const fs=+o.fs||12*u;
+ const ends=[[o.l1,pts[0],pts[1]],[o.l2,pts[pts.length-1],pts[pts.length-2]]];
+ for(const [txt,E,F] of ends){
+  if(!txt)continue;
+  const v=unit(sub(E,F)),n={x:-v.y,y:v.x},L=Math.max(w*3.2,28*u),hw=Math.max(w*.32,2*u),hh=Math.max(w*.95,7*u);
+  const S0={x:E.x+v.x*w*.5,y:E.y+v.y*w*.5},Tp={x:S0.x+v.x*L,y:S0.y+v.y*L},B={x:Tp.x-v.x*hh*1.5,y:Tp.y-v.y*hh*1.5};
+  const pp=[[S0,hw],[B,hw],[B,hh],[Tp,0],[B,-hh],[B,-hw],[S0,-hw]].map(([p,k])=>P({x:p.x+n.x*k,y:p.y+n.y*k})).join(' ');
+  const lc=o.lcol||'#d50000';
+  s+=`<polygon points="${pp}" fill="${lc}" stroke="#fff" stroke-width="${r2(Math.max(1,w*.1))}" stroke-linejoin="round"/>`;
+  const tw=String(txt).length*fs*.56+fs*.9,th=fs*1.55;
+  let cx=Tp.x+v.x*(tw/2+fs*.4),cy=Tp.y+v.y*(th/2+fs*.4);
+  s+=`<rect x="${r2(cx-tw/2)}" y="${r2(cy-th/2)}" width="${r2(tw)}" height="${r2(th)}" rx="${r2(fs*.3)}" fill="#fff" stroke="${lc}" stroke-width="${r2(fs*.1)}"/>`+T(cx,cy+fs*.36,txt,fs,{b:1,fill:lc,halo:false});
+ }
+ // label
+ const lt=roadLabel(o);
+ if(lt&&o.showLabel!==false){
+  let lp=pts;if(pts[0].x>pts[pts.length-1].x)lp=[...pts].reverse();
+  const ld=pathD(lp,o.smooth);
+  const dy=o.lpos==='a'?-(w/2+cw+fs*.35):o.lpos==='b'?(w/2+cw+fs*.95):fs*.35;
+  s+=`<path id="lp-${o.id}" d="${ld}" fill="none" stroke="none"/>`;
+  const n=Math.max(1,Math.min(8,+o.rep||1));
+  for(let i=0;i<n;i++)s+=`<text font-family="${FONT}" font-size="${r2(fs)}" font-weight="700" fill="${o.lcolor||'#111'}" stroke="${o.halo||'#fff'}" stroke-width="${r2(fs*.26)}" stroke-linejoin="round" paint-order="stroke" dy="${r2(dy)}"><textPath href="#lp-${o.id}" startOffset="${r2((i+.5)/n*100)}%" text-anchor="middle">${esc(lt)}</textPath></text>`;
+ }
+ return s+'</g>';
+}
+function drawArea(o){
+ const u=U(),pts=o.pts;if(pts.length<3)return'';
+ const d='M'+pts.map(P).join('L')+'Z',c=o.color,sw=r2(Math.max(1,1.6*u));
+ let s=`<g data-id="${o.id}">`;
+ if(o.hatch)s+=`<pattern id="h-${o.id}" patternUnits="userSpaceOnUse" width="${r2(7*u)}" height="${r2(7*u)}" patternTransform="rotate(45)"><rect width="${r2(1.6*u)}" height="${r2(7*u)}" fill="${c}"/></pattern>`;
+ if(o.glow){const b=bbox(pts),pad=20*u;s+=`<filter id="gf-${o.id}" filterUnits="userSpaceOnUse" x="${r2(b.x-pad)}" y="${r2(b.y-pad)}" width="${r2(b.w+2*pad)}" height="${r2(b.h+2*pad)}"><feGaussianBlur stdDeviation="${r2(4*u)}"/></filter><path d="${d}" fill="none" stroke="${c}" stroke-width="${r2(6*u)}" filter="url(#gf-${o.id})"/>`}
+ s+=`<path d="${d}" fill="${c}" fill-opacity="${o.op??.35}" stroke="none"/>`;
+ if(o.hatch)s+=`<path d="${d}" fill="url(#h-${o.id})" opacity=".55"/>`;
+ s+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linejoin="round"${o.dashed?` stroke-dasharray="${r2(6*u)} ${r2(3*u)}"`:''}/>`;
+ const cc=centroid(pts),ic=AREA[o.kind]?.icon,sz=+o.s||20*u,fs=+o.fs||11*u;
+ let y=cc.y+(+o.dy||0),x=cc.x+(+o.dx||0);
+ if(ic&&o.showIcon!==false){s+=`<g transform="translate(${r2(x)},${r2(y-sz*.4)})">${icon(ic,sz)}</g>`;y+=sz*.1+fs*1.05}
+ s+=labelBlock(x,y,[o.name,areaText(o)],fs);
+ return s+'</g>';
+}
+function drawSymbol(o){
+ const u=U(),sz=+o.s||22*u,fs=+o.fs||11*u;
+ return `<g data-id="${o.id}"><g transform="translate(${r2(o.x)},${r2(o.y)})">${icon(o.kind,sz)}</g>${labelBlock(o.x+(+o.dx||0),o.y+sz/2+fs*1.1+(+o.dy||0),[o.name,areaText(o)],fs)}</g>`;
+}
+function drawText(o){
+ const fs=+o.fs||16,lines=String(o.text||'').split('\n'),a=o.anchor||'start';
+ let s=`<g data-id="${o.id}" transform="rotate(${+o.rot||0} ${r2(o.x)} ${r2(o.y)})">`;
+ if(o.box){const wmax=Math.max(...lines.map(l=>l.length))*fs*.58+fs;const h=lines.length*fs*1.25+fs*.5;const x0=a==='middle'?o.x-wmax/2:a==='end'?o.x-wmax+fs*.5:o.x-fs*.5;
+  s+=`<rect x="${r2(x0)}" y="${r2(o.y-fs*1.1)}" width="${r2(wmax)}" height="${r2(h)}" rx="${r2(fs*.25)}" fill="${o.boxFill||'#fff'}" stroke="${o.color}" stroke-width="${r2(fs*.07)}"/>`}
+ lines.forEach((t,i)=>{s+=T(o.x,o.y+i*fs*1.25,t,fs,{a,b:o.bold,fill:o.color,halo:o.halo?'#fff':false})});
+ s+=`<rect x="${r2(o.x-(a==='middle'?fs*3:a==='end'?fs*6:0))}" y="${r2(o.y-fs)}" width="${r2(fs*6)}" height="${r2(lines.length*fs*1.25)}" fill="transparent"/>`;
+ return s+'</g>';
+}
+function drawCut(o){
+ const u=U(),[a,b]=o.pts,v=unit(sub(b,a)),fl=o.flip?-1:1,n={x:-v.y*fl,y:v.x*fl},fs=+o.fs||14*u,c=o.color||'#111',w=1.4*u;
+ let s=`<g data-id="${o.id}"><line x1="${r2(a.x)}" y1="${r2(a.y)}" x2="${r2(b.x)}" y2="${r2(b.y)}" stroke="${c}" stroke-width="${r2(w)}" stroke-dasharray="${r2(14*u)} ${r2(4*u)} ${r2(2*u)} ${r2(4*u)}"/>`;
+ for(const [E,sg] of [[a,1],[b,-1]]){
+  const I={x:E.x+v.x*sg*12*u,y:E.y+v.y*sg*12*u};
+  s+=`<line x1="${r2(E.x)}" y1="${r2(E.y)}" x2="${r2(I.x)}" y2="${r2(I.y)}" stroke="${c}" stroke-width="${r2(w*3)}"/>`;
+  const A={x:E.x+n.x*16*u,y:E.y+n.y*16*u},m={x:-n.x,y:-n.y};
+  s+=`<line x1="${r2(E.x)}" y1="${r2(E.y)}" x2="${r2(A.x-n.x*4*u)}" y2="${r2(A.y-n.y*4*u)}" stroke="${c}" stroke-width="${r2(w*1.4)}"/><polygon points="${P(A)} ${P({x:A.x+m.x*7*u+v.x*3.5*u,y:A.y+m.y*7*u+v.y*3.5*u})} ${P({x:A.x+m.x*7*u-v.x*3.5*u,y:A.y+m.y*7*u-v.y*3.5*u})}" fill="${c}"/>`;
+  const L={x:E.x+n.x*16*u-v.x*sg*10*u,y:E.y+n.y*16*u-v.y*sg*10*u};
+  s+=T(L.x,L.y+fs*.36,o.label||'1',fs,{b:1,fill:c});
+ }
+ s+=`<line x1="${r2(a.x)}" y1="${r2(a.y)}" x2="${r2(b.x)}" y2="${r2(b.y)}" stroke="transparent" stroke-width="${r2(14*u)}"/>`;
+ return s+'</g>';
+}
+function drawNorth(o){
+ const s=+o.s||30*U(),c=o.color||'#111';
+ return `<g data-id="${o.id}" transform="translate(${r2(o.x)},${r2(o.y)})"><circle r="${r2(s)}" fill="#fff" fill-opacity=".85" stroke="${c}" stroke-width="${r2(s*.05)}"/><polygon points="0,${r2(-s*.85)} ${r2(s*.36)},${r2(s*.55)} 0,${r2(s*.25)}" fill="#fff" stroke="${c}" stroke-width="${r2(s*.04)}"/><polygon points="0,${r2(-s*.85)} ${r2(-s*.36)},${r2(s*.55)} 0,${r2(s*.25)}" fill="${c}"/>${T(0,-s*1.12,'B',s*.6,{b:1,fill:c})}</g>`;
+}
+function drawScalebar(o){
+ const u=U(),fs=+o.fs||11*u,c='#111';
+ if(!S.scale)return `<g data-id="${o.id}">${T(o.x,o.y,'(Chưa đặt tỉ lệ nền)',fs,{a:'start',fill:'#b00'})}</g>`;
+ const L=+o.len||100,px=L/S.scale,n=Math.max(1,Math.min(10,+o.seg||4)),h=6*u;
+ let s=`<g data-id="${o.id}"><rect x="${r2(o.x-fs*.6)}" y="${r2(o.y-h-fs*1.8)}" width="${r2(px+fs*3.2)}" height="${r2(h+fs*3.2)}" fill="#fff" fill-opacity=".8" rx="${r2(fs*.3)}"/>`;
+ for(let i=0;i<n;i++)s+=`<rect x="${r2(o.x+i*px/n)}" y="${r2(o.y-h)}" width="${r2(px/n)}" height="${r2(h)}" fill="${i%2?'#fff':c}" stroke="${c}" stroke-width="${r2(u*.8)}"/>`;
+ s+=T(o.x,o.y-h-fs*.45,'0',fs,{fill:c})+T(o.x+px/2,o.y-h-fs*.45,fmt(L/2),fs,{fill:c})+T(o.x+px,o.y-h-fs*.45,fmt(L)+' m',fs,{fill:c});
+ return s+'</g>';
+}
+function drawImage(o){
+ const u=U();
+ return `<g data-id="${o.id}"><rect x="${r2(o.x)}" y="${r2(o.y)}" width="${r2(o.w)}" height="${r2(o.h)}" fill="#fff"${o.border!==false?` stroke="#263238" stroke-width="${r2(1.2*u)}"`:''}/><image href="${o.href}" x="${r2(o.x)}" y="${r2(o.y)}" width="${r2(o.w)}" height="${r2(o.h)}" preserveAspectRatio="xMidYMid meet"/></g>`;
+}
+function legendEntries(){
+ const E=[],seen=new Set();
+ const add=(k,e)=>{if(!seen.has(k)){seen.add(k);E.push(e)}};
+ for(const o of S.objects){
+  if(o.type==='road')add('r'+(o.legend||clsOf(o.cls)?.name||o.name)+o.color,{k:'road',o,t:o.legend||clsOf(o.cls)?.name||'Tuyến đường'});
+ }
+ if(S.objects.some(o=>o.type==='road'&&(o.l1||o.l2))){const r=S.objects.find(o=>o.type==='road'&&(o.l1||o.l2));add('link',{k:'link',c:r.lcol||'#d50000',t:'Hướng liên kết'})}
+ if(S.objects.some(o=>o.type==='road'&&o.flow&&o.flow!=='none'))add('flow',{k:'flow',t:'Hướng lưu thông'});
+ for(const o of S.objects){
+  if(o.type==='area')add('a'+o.kind+o.color,{k:'area',o,t:o.legend||AREA[o.kind]?.name||'Khu vực'});
+  if(o.type==='symbol')add('s'+o.kind,{k:'sym',o,t:o.legend||SYM[o.kind]?.name||'Kí hiệu'});
+ }
+ if(S.objects.some(o=>o.type==='cut'))add('cut',{k:'cut',t:'Vị trí mặt cắt ngang'});
+ return E;
+}
+function drawLegend(o){
+ const fs=+o.fs||12*U(),E=legendEntries(),rh=fs*1.9,pad=fs*.9,sw=fs*3.4,tx=pad+sw+fs*.7;
+ const maxc=Math.max(String(o.title||'').length*1.1,...E.map(e=>e.t.length),8);
+ const W=tx+maxc*fs*.55+pad,H=pad*2+fs*1.7+E.length*rh;
+ let s=`<g data-id="${o.id}" transform="translate(${r2(o.x)},${r2(o.y)})"><rect width="${r2(W)}" height="${r2(H)}" rx="${r2(fs*.3)}" fill="#fff" fill-opacity="${o.op??.94}" stroke="#263238" stroke-width="${r2(fs*.08)}"/>`;
+ s+=T(W/2,pad+fs*.9,o.title||'CHÚ THÍCH',fs*1.1,{b:1,halo:false});
+ E.forEach((e,i)=>{
+  const cy=pad+fs*1.7+i*rh+rh/2,x0=pad,x1=pad+sw;
+  if(e.k==='road'){const r=e.o,sw2=fs*.6,cw=r.casing?fs*.16:0;
+   if(r.glow)s+=`<line x1="${r2(x0)}" y1="${r2(cy)}" x2="${r2(x1)}" y2="${r2(cy)}" stroke="${r.glowColor||r.color}" stroke-width="${r2(sw2*2)}" opacity=".35" stroke-linecap="round"/>`;
+   if(cw)s+=`<line x1="${r2(x0)}" y1="${r2(cy)}" x2="${r2(x1)}" y2="${r2(cy)}" stroke="${r.casingColor}" stroke-width="${r2(sw2+2*cw)}" stroke-linecap="${r.rail?'butt':'round'}"/>`;
+   if(r.dash&&!r.rail)s+=`<line x1="${r2(x0)}" y1="${r2(cy)}" x2="${r2(x1)}" y2="${r2(cy)}" stroke="#fff" stroke-width="${r2(sw2)}"/>`;
+   s+=`<line x1="${r2(x0)}" y1="${r2(cy)}" x2="${r2(x1)}" y2="${r2(cy)}" stroke="${r.color}" stroke-width="${r2(sw2)}" stroke-linecap="${r.rail?'butt':'round'}"${r.rail?` stroke-dasharray="${r2(fs*.5)} ${r2(fs*.5)}"`:r.dash?` stroke-dasharray="${r2(fs*.6)} ${r2(fs*.35)}"`:''}/>`}
+  else if(e.k==='link')s+=`<polygon points="${r2(x0)},${r2(cy-fs*.15)} ${r2(x1-fs*.7)},${r2(cy-fs*.15)} ${r2(x1-fs*.7)},${r2(cy-fs*.45)} ${r2(x1)},${r2(cy)} ${r2(x1-fs*.7)},${r2(cy+fs*.45)} ${r2(x1-fs*.7)},${r2(cy+fs*.15)} ${r2(x0)},${r2(cy+fs*.15)}" fill="${e.c}"/>`;
+  else if(e.k==='flow')s+=`<line x1="${r2(x0)}" y1="${r2(cy)}" x2="${r2(x1)}" y2="${r2(cy)}" stroke="#78909c" stroke-width="${r2(fs*.7)}"/><path d="M${r2(x0+sw*.65)},${r2(cy)}l${r2(-fs*.45)},${r2(-fs*.3)}l${r2(fs*.15)},${r2(fs*.3)}l${r2(-fs*.15)},${r2(fs*.3)}z" fill="#fff"/>`;
+  else if(e.k==='area'){const a=e.o;s+=`<rect x="${r2(x0)}" y="${r2(cy-fs*.55)}" width="${r2(sw)}" height="${r2(fs*1.1)}" fill="${a.color}" fill-opacity="${a.op??.35}" stroke="${a.color}" stroke-width="${r2(fs*.1)}"/>`+(a.hatch?`<rect x="${r2(x0)}" y="${r2(cy-fs*.55)}" width="${r2(sw)}" height="${r2(fs*1.1)}" fill="url(#h-${a.id})" opacity=".55"/>`:'')}
+  else if(e.k==='sym')s+=`<g transform="translate(${r2(x0+sw/2)},${r2(cy)})">${icon(e.o.kind,fs*1.4)}</g>`;
+  else if(e.k==='cut')s+=`<line x1="${r2(x0)}" y1="${r2(cy)}" x2="${r2(x1)}" y2="${r2(cy)}" stroke="#111" stroke-width="${r2(fs*.1)}" stroke-dasharray="${r2(fs*.6)} ${r2(fs*.2)} ${r2(fs*.1)} ${r2(fs*.2)}"/><line x1="${r2(x0)}" y1="${r2(cy-fs*.5)}" x2="${r2(x0)}" y2="${r2(cy+fs*.5)}" stroke="#111" stroke-width="${r2(fs*.25)}"/><line x1="${r2(x1)}" y1="${r2(cy-fs*.5)}" x2="${r2(x1)}" y2="${r2(cy+fs*.5)}" stroke="#111" stroke-width="${r2(fs*.25)}"/>`;
+  s+=T(tx,cy+fs*.36,e.t,fs,{a:'start',halo:false});
+ });
+ return s+'</g>';
+}
+const DRAW={road:drawRoad,area:drawArea,symbol:drawSymbol,text:drawText,cut:drawCut,north:drawNorth,scalebar:drawScalebar,image:drawImage,legend:drawLegend};
+
+/* ---------- render ---------- */
+function setBg(){
+ const b=S.bg;
+ $('#empty').hidden=!!b;
+ if(b){bgEl.setAttribute('href',b.src);bgEl.setAttribute('width',b.w);bgEl.setAttribute('height',b.h)}else bgEl.removeAttribute('href');
+ const pp=$('#paper');pp.setAttribute('width',b?b.w:2000);pp.setAttribute('height',b?b.h:1400);
+ styleBg();
+}
+function styleBg(){bgEl.setAttribute('opacity',S.bgOp??1);if(S.bgGray)bgEl.setAttribute('filter','url(#gray)');else bgEl.removeAttribute('filter')}
+function render(){
+ $('#defs').innerHTML='<filter id="gray"><feColorMatrix type="saturate" values="0.12"/></filter>';
+ objsG.innerHTML=S.objects.map(o=>{try{return DRAW[o.type]?.(o)||''}catch(e){console.error(e);return''}}).join('');
+ renderOverlay();
+ $('#stScale').textContent=S.scale?`1 px = ${fmt(S.scale,4)} m`:'chưa đặt';
+ persist();
+}
+function renderOverlay(){
+ const k=view.k,r=6/k,sw=1.5/k;let s='';
+ const o=sel&&get(sel);
+ if(o){
+  if(o.pts){
+   s+=`<path d="M${o.pts.map(P).join('L')}${o.type==='area'?'Z':''}" fill="none" stroke="#00b0ff" stroke-width="${sw}" stroke-dasharray="${4/k} ${3/k}" pointer-events="none"/>`;
+   o.pts.forEach((p,i)=>s+=`<circle data-h="${o.id}:${i}" cx="${r2(p.x)}" cy="${r2(p.y)}" r="${r}" fill="#fff" stroke="#00b0ff" stroke-width="${sw*1.4}" style="cursor:move"/>`);
+  }else{
+   const g=objsG.querySelector(`[data-id="${o.id}"]`);
+   if(g){let b;try{b=g.getBBox()}catch(e){}
+    if(b){let x=b.x,y=b.y;if(o.type==='legend'||o.type==='north'){x+=o.x;y+=o.y}
+     if(o.type==='text'){x=b.x;y=b.y}
+     s+=`<rect x="${x-4/k}" y="${y-4/k}" width="${b.width+8/k}" height="${b.height+8/k}" fill="none" stroke="#00b0ff" stroke-width="${sw}" stroke-dasharray="${4/k} ${3/k}" pointer-events="none"/>`;
+     if(o.type==='image')s+=`<rect data-h="${o.id}:rs" x="${o.x+o.w-r}" y="${o.y+o.h-r}" width="${2*r}" height="${2*r}" fill="#fff" stroke="#00b0ff" stroke-width="${sw*1.4}" style="cursor:nwse-resize"/>`;
+    }}
+  }
+ }
+ const dr=draft||scaleDraft;
+ if(dr){
+  const pts=draft?[...dr.pts,lastP]:dr.pts,col=dr.type==='scale'||!draft?'#ff1744':'#00b0ff';
+  const cls=clsOf(curCls);
+  if(draft&&draft.type==='road')s+=`<path d="${pathD(pts,false)}" fill="none" stroke="${cls.color}" stroke-opacity=".7" stroke-width="${cls.w*U()}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`;
+  s+=`<path d="M${pts.map(P).join('L')}${draft&&draft.type==='area'?'Z':''}" fill="${draft&&draft.type==='area'?'#00b0ff22':'none'}" stroke="${col}" stroke-width="${sw*1.3}" stroke-dasharray="${5/k} ${3/k}" pointer-events="none"/>`;
+  pts.forEach(p=>s+=`<circle cx="${r2(p.x)}" cy="${r2(p.y)}" r="${r*.7}" fill="${col}" pointer-events="none"/>`);
+  if(pts.length>=2&&S.scale){const a=pts[pts.length-2],b=pts[pts.length-1];s+=`<text x="${b.x+10/k}" y="${b.y-10/k}" font-size="${13/k}" font-family="${FONT}" fill="#000" stroke="#fff" stroke-width="${3/k}" paint-order="stroke" pointer-events="none">${fmt(len(sub(a,b))*S.scale,1)} m</text>`}
+ }
+ ovG.innerHTML=s;
+}
+function applyView(){vp.setAttribute('transform',`translate(${r2(view.tx)} ${r2(view.ty)}) scale(${view.k})`);$('#stZoom').textContent=Math.round(view.k*100)+'%';renderOverlay()}
+function fit(){
+ const r=stage.getBoundingClientRect();let b;
+ if(S.bg)b={x:0,y:0,w:S.bg.w,h:S.bg.h};else{try{const g=objsG.getBBox();b=g.width?{x:g.x,y:g.y,w:g.width,h:g.height}:{x:0,y:0,w:2000,h:1400}}catch(e){b={x:0,y:0,w:2000,h:1400}}}
+ const k=Math.min((r.width-30)/b.w,(r.height-30)/b.h)||1;view.k=k;view.tx=(r.width-b.w*k)/2-b.x*k;view.ty=(r.height-b.h*k)/2-b.y*k;applyView();
+}
+function zoomAt(f,cx,cy){const k2=Math.max(.02,Math.min(40,view.k*f));view.tx=cx-(cx-view.tx)*k2/view.k;view.ty=cy-(cy-view.ty)*k2/view.k;view.k=k2;applyView()}
+function renderAll(){setBg();render();renderProps();renderSec()}
+
+/* ---------- tools ---------- */
+const ICO={
+ select:'<path d="M4 2l12 7-5 1.5 3 6-2 1-3-6-4 3z" fill="currentColor"/>',
+ road:'<path d="M3 17C7 9 12 12 17 3" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/>',
+ area:'<path d="M3 5l11-2 3 10-9 4z" fill="currentColor" fill-opacity=".35" stroke="currentColor" stroke-width="1.6"/><text x="7" y="13" font-size="8" font-weight="700" fill="currentColor">P</text>',
+ symbol:'<rect x="3" y="3" width="14" height="14" rx="3" fill="currentColor"/><text x="6" y="14.5" font-size="11" font-weight="700" fill="var(--bg)">P</text>',
+ cut:'<path d="M3 10h14" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2 1 2"/><path d="M3 4v12M17 4v12" stroke="currentColor" stroke-width="3"/>',
+ text:'<path d="M4 4h12M10 4v13" stroke="currentColor" stroke-width="2.4"/>',
+ scale:'<path d="M2 14h16M2 10v8M18 10v8M10 12v4" stroke="currentColor" stroke-width="1.8"/>',
+ pan:'<path d="M10 2v16M2 10h16M10 2l-3 3M10 2l3 3M10 18l-3-3M10 18l3-3M2 10l3-3M2 10l3 3M18 10l-3-3M18 10l-3 3" stroke="currentColor" stroke-width="1.5" fill="none"/>',
+};
+const TOOLS=[['select','Chọn / sửa','V'],['pan','Di chuyển nền','H'],['road','Tuyến đường','R'],['area','Khu đất / bãi đỗ','A'],['symbol','Kí hiệu','S'],['cut','Vị trí mặt cắt','C'],['text','Chữ ghi chú','T'],['scale','Đặt tỉ lệ nền','K']];
+const HINT={
+ select:'Bấm chọn đối tượng, kéo để di chuyển. Kéo nút tròn để sửa đỉnh; bấm đúp lên tuyến để thêm đỉnh; Alt+bấm đỉnh để xóa đỉnh. Lăn chuột để thu phóng, giữ Space để kéo nền.',
+ pan:'Kéo để di chuyển nền. Lăn chuột để thu phóng.',
+ road:'Bấm từng điểm dọc tuyến; bấm đúp hoặc Enter để kết thúc, Esc để hủy. Điểm tự bắt vào đỉnh tuyến có sẵn; giữ Shift để vẽ thẳng góc.',
+ area:'Bấm các đỉnh khu đất (bãi đỗ xe, bến xe…); bấm đúp hoặc Enter để khép vùng.',
+ symbol:'Bấm lên bản đồ để đặt kí hiệu đã chọn ở cột trái.',
+ cut:'Bấm 2 điểm cắt ngang qua tuyến đường để đánh dấu vị trí mặt cắt.',
+ text:'Bấm lên bản đồ để đặt chữ ghi chú, sửa nội dung ở bảng bên phải.',
+ scale:'Bấm 2 điểm trên một đoạn đã biết chiều dài thật (vd. thước tỉ lệ của bản vẽ), rồi nhập chiều dài ở bảng bên phải.',
+};
+function renderTools(){
+ $('#tools').innerHTML=TOOLS.map(([id,n,k])=>`<button data-tool="${id}" class="${tool===id?'on':''}"><svg width="20" height="20" viewBox="0 0 20 20">${ICO[id]}</svg>${n}<kbd>${k}</kbd></button>`).join('')+
+ `<h3>Chèn nhanh</h3><div class="tools"><button data-ins="legend">Bảng chú thích</button><button data-ins="north">Mũi tên hướng Bắc</button><button data-ins="scalebar">Thước tỉ lệ</button><button data-ins="title">Tiêu đề bản vẽ</button></div>`;
+ let p='';
+ if(tool==='road'||tool==='select')p=`<h3>Cấp đường (tuyến mới)</h3><div class="palette">${ROAD_CLS.map(c=>`<button data-cls="${c.id}" class="${curCls===c.id?'on':''}"><span class="sw" style="background:${c.color};--c2:${c.casing}"></span>${c.name}</button>`).join('')}</div>`;
+ if(tool==='symbol')p=`<h3>Loại kí hiệu</h3><div class="palette">${Object.entries(SYM).map(([k,v])=>`<button data-sym="${k}" class="${curSym===k?'on':''}"><svg width="20" height="20" viewBox="-10 -10 20 20">${icon(k,18)}</svg>${v.name}</button>`).join('')}</div>`;
+ if(tool==='area')p=`<h3>Loại khu đất</h3><div class="palette">${Object.entries(AREA).map(([k,v])=>`<button data-area="${k}" class="${curArea===k?'on':''}"><span class="sw" style="background:${v.c}66;--c2:${v.c}"></span>${v.name}</button>`).join('')}</div>`;
+ $('#pal').innerHTML=p;
+ svg.classList.toggle('sel',tool==='select');svg.classList.toggle('pan',tool==='pan');
+ $('#hint').textContent=HINT[tool]||'';
+}
+function setTool(t){if(draft&&t!==tool)draft=null;tool=t;renderTools();renderOverlay()}
+$('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tool)setTool(b.dataset.tool);if(b.dataset.ins)insertQuick(b.dataset.ins)});
+$('#pal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.cls){curCls=b.dataset.cls;const o=sel&&get(sel);if(o&&o.type==='road'&&tool==='select'){commit();o.cls=curCls;applyCls(o);render();renderProps()}else if(tool!=='road')setTool('road')}
+ if(b.dataset.sym)curSym=b.dataset.sym;if(b.dataset.area)curArea=b.dataset.area;renderTools()});
+
+function applyCls(o){const c=clsOf(o.cls);if(!c)return;Object.assign(o,{color:c.color,casingColor:c.casing,w:r2(c.w*U()),dash:!!c.dash,rail:!!c.rail})}
+function newRoad(pts){const c=clsOf(curCls),u=U();return{id:uid(),type:'road',cls:curCls,pts,name:'',lg:'',color:c.color,casingColor:c.casing,w:r2(c.w*u),casing:true,glow:true,shadow:false,center:false,smooth:false,dash:!!c.dash,rail:!!c.rail,flow:'none',fs:r2(12*u),lpos:'c',lcolor:'#111',halo:'#fff',rep:1,l1:'',l2:'',lcol:'#d50000',legend:''}}
+function viewCenter(){const r=stage.getBoundingClientRect();return{x:(r.width/2-view.tx)/view.k,y:(r.height/2-view.ty)/view.k}}
+function insertQuick(kind){
+ const u=U(),c=viewCenter();let o;
+ if(kind==='legend'){const ex=S.objects.find(x=>x.type==='legend');if(ex){select(ex.id);return toast('Bản đồ đã có bảng chú thích — đã chọn bảng đó')}o={id:uid(),type:'legend',x:c.x,y:c.y,fs:r2(12*u),title:'CHÚ THÍCH',op:.94}}
+ if(kind==='north')o={id:uid(),type:'north',x:c.x,y:c.y,s:r2(28*u),color:'#111'};
+ if(kind==='scalebar'){o={id:uid(),type:'scalebar',x:c.x,y:c.y,len:S.scale?niceLen(200*u*S.scale):100,seg:4,fs:r2(11*u)};if(!S.scale)toast('Hãy đặt tỉ lệ nền để thước hiển thị đúng')}
+ if(kind==='title')o={id:uid(),type:'text',x:c.x,y:c.y,text:'SƠ ĐỒ TỔ CHỨC GIAO THÔNG',fs:r2(26*u),color:'#b71c1c',bold:true,halo:true,box:false,anchor:'middle',rot:0};
+ commit();S.objects.push(o);setTool('select');select(o.id);render();
+}
+const niceLen=v=>{const p=Math.pow(10,Math.floor(Math.log10(v))),m=v/p;return(m<1.5?1:m<3.5?2:m<7.5?5:10)*p};
+
+/* ---------- selection & props ---------- */
+function select(id){sel=id;renderOverlay();renderProps()}
+const F={
+ text:(k,l,v,ph='')=>`<label>${l}<input data-k="${k}" value="${esc(v??'')}" placeholder="${esc(ph)}"></label>`,
+ num:(k,l,v,st=1)=>`<label>${l}<input type="number" step="${st}" data-k="${k}" data-t="n" value="${v??''}"></label>`,
+ color:(k,l,v)=>`<label class="c">${l}<input type="color" data-k="${k}" value="${esc(v||'#000000')}"></label>`,
+ chk:(k,l,v)=>`<label class="ck"><input type="checkbox" data-k="${k}"${v?' checked':''}>${l}</label>`,
+ sel:(k,l,v,opts)=>`<label>${l}<select data-k="${k}">${opts.map(([a,b])=>`<option value="${esc(a)}"${a==v?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`,
+ area:(k,l,v)=>`<label>${l}<textarea data-k="${k}" rows="3">${esc(v??'')}</textarea></label>`,
+};
+const common=`<div class="btns"><button data-act="up">Đưa lên trên</button><button data-act="down">Đưa xuống dưới</button><button data-act="dup">Nhân bản</button><button data-act="del" class="del">Xóa</button></div>`;
+function renderProps(){
+ const o=sel&&get(sel);let h='';
+ if(scaleDraft){const d=len(sub(scaleDraft.pts[0],scaleDraft.pts[1]));
+  h=`<p class="ptitle">Đặt tỉ lệ nền</p><p class="note">Đoạn vừa đo dài ${fmt(d,1)} px trên ảnh nền. Nhập chiều dài thực của đoạn này.</p><label>Chiều dài thực (m)<input type="number" id="scaleM" step="any" value="100"></label><div class="btns"><button class="pri" data-act="setScale">Áp dụng tỉ lệ</button><button data-act="cancelScale">Hủy</button></div>`;
+  props.innerHTML=h;return}
+ if(!o){
+  const roads=S.objects.filter(x=>x.type==='road'),areas=S.objects.filter(x=>x.type==='area'||(x.type==='symbol'&&x.area!==''&&x.area!=null));
+  h=`<p class="ptitle">Thiết lập bản vẽ</p>
+  ${F.text('name','Tên file xuất',S.name)}
+  <label>Độ đậm nền: ${Math.round((S.bgOp??1)*100)}%<input type="range" min="0.15" max="1" step="0.05" data-k="bgOp" data-t="n" value="${S.bgOp??1}"></label>
+  ${F.chk('bgGray','Làm nhạt màu nền (để tuyến đường nổi bật)',S.bgGray)}
+  <p class="note">Tỉ lệ: ${S.scale?`1 px = ${fmt(S.scale,4)} m`:'chưa đặt — cần để tự tính diện tích, chiều dài, thước tỉ lệ'}.</p>
+  <div class="btns"><button data-act="toolScale">Đặt tỉ lệ nền</button>${lastCad?'<button data-act="reCad">Chọn lại layer CAD</button>':''}${S.bg?'<button data-act="rmBg" class="del">Bỏ nền</button>':''}</div>
+  <div class="row">${F.sel('exportScale','Độ phân giải xuất',String(S.exportScale),[['1','×1 (bằng ảnh nền)'],['2','×2'],['3','×3']])}${F.sel('exportArea','Vùng xuất',S.exportArea,[['all','Toàn bộ nền'],['view','Vùng đang xem']])}</div>
+  <h3>Thống kê tuyến đường (${roads.length})</h3>
+  <div class="scroll"><table><tr><th>Tên đường</th><th>Lộ giới (m)</th><th>Dài (m)</th></tr>${roads.map(r=>`<tr><td>${esc(r.name||'(chưa đặt tên)')}</td><td>${esc(r.lg)}</td><td>${S.scale?fmt(roadLenPx(r)*S.scale,0):'–'}</td></tr>`).join('')}</table></div>
+  <h3>Công trình giao thông (${areas.length})</h3>
+  <div class="scroll"><table><tr><th>Tên</th><th>Loại</th><th>Diện tích</th></tr>${areas.map(a=>`<tr><td>${esc(a.name||'–')}</td><td>${esc((a.type==='area'?AREA:SYM)[a.kind]?.name||'')}</td><td>${esc(areaText(a).replace('S = ',''))}</td></tr>`).join('')}</table></div>
+  <div class="btns"><button data-act="copyStats">Sao chép bảng (dán vào Word/Excel)</button></div>
+  <p class="note">Phím tắt: Ctrl+Z hoàn tác, Ctrl+Y làm lại, Ctrl+D nhân bản, Delete xóa, mũi tên để dịch chuyển.</p>`;
+  props.innerHTML=h;props.dataset.scope='S';return}
+ props.dataset.scope='o';
+ const u=U();
+ if(o.type==='road'){
+  const L=S.scale?` · dài ${fmt(roadLenPx(o)*S.scale,0)} m`:'';
+  h=`<p class="ptitle">Tuyến đường${L}</p>
+  ${F.text('name','Tên đường',o.name,'vd. Đường D1')}
+  <div class="row">${F.text('lg','Lộ giới (m)',o.lg,'vd. 30')}${F.sel('cls','Cấp đường',o.cls,ROAD_CLS.map(c=>[c.id,c.name]))}</div>
+  <div class="btns"><button data-act="toSection">Tạo mặt cắt theo lộ giới</button></div>
+  <h3>Hiển thị tuyến</h3>
+  <div class="row">${F.color('color','Màu tuyến',o.color)}${F.color('casingColor','Màu viền',o.casingColor)}</div>
+  <label>Bề rộng nét: ${fmt(o.w,1)} px<input type="range" min="${r2(u)}" max="${r2(40*u)}" step="${r2(u/2)}" data-k="w" data-t="n" value="${o.w}"></label>
+  ${F.chk('casing','Viền tuyến',o.casing)}${F.chk('glow','Hiệu ứng phát sáng',o.glow)}${F.chk('shadow','Đổ bóng',o.shadow)}${F.chk('center','Vạch tim đường',o.center)}${F.chk('smooth','Bo cong tuyến',o.smooth)}${F.chk('dash','Nét đứt (đường dự kiến)',o.dash)}
+  ${o.glow?F.color('glowColor','Màu phát sáng',o.glowColor||o.color):''}
+  ${F.sel('flow','Mũi tên hướng lưu thông',o.flow||'none',[['none','Không'],['fwd','Một chiều (theo hướng vẽ)'],['back','Một chiều (ngược hướng vẽ)'],['both','Hai chiều']])}
+  <h3>Nhãn tên đường</h3>
+  ${F.chk('showLabel','Hiện nhãn',o.showLabel!==false)}
+  <div class="row">${F.num('fs','Cỡ chữ',o.fs,.5)}${F.num('rep','Số lần lặp',o.rep,1)}</div>
+  <div class="row">${F.sel('lpos','Vị trí nhãn',o.lpos,[['c','Trên tim tuyến'],['a','Phía trên'],['b','Phía dưới']])}${F.color('lcolor','Màu chữ',o.lcolor)}</div>
+  <h3>Hướng liên kết (hai đầu tuyến)</h3>
+  ${F.text('l1','Đầu tuyến',o.l1,'vd. Đi QL1A')}${F.text('l2','Cuối tuyến',o.l2,'vd. Đi trung tâm xã')}
+  ${F.color('lcol','Màu mũi tên liên kết',o.lcol)}
+  <div class="btns"><button data-act="reverse">Đảo chiều tuyến</button></div>
+  ${F.text('legend','Tên trong chú thích',o.legend,clsOf(o.cls)?.name||'')}`;
+ }
+ if(o.type==='area'){
+  const auto=S.scale?fmt(areaM2(o),0)+' m²':'cần đặt tỉ lệ nền';
+  h=`<p class="ptitle">Khu đất giao thông</p>
+  ${F.text('name','Tên / kí hiệu lô',o.name,'vd. Bãi đỗ xe P1')}
+  ${F.sel('kind','Loại',o.kind,Object.entries(AREA).map(([k,v])=>[k,v.name]))}
+  ${F.chk('auto',`Tự tính diện tích (${auto})`,o.auto)}
+  ${o.auto?'':F.text('area','Diện tích (m²)',o.area,'vd. 2500')}
+  <div class="row">${F.color('color','Màu',o.color)}${F.num('op','Độ đậm nền (0–1)',o.op??.35,.05)}</div>
+  ${F.chk('hatch','Gạch chéo',o.hatch)}${F.chk('glow','Viền phát sáng',o.glow)}${F.chk('dashed','Viền nét đứt',o.dashed)}${F.chk('showIcon','Hiện kí hiệu',o.showIcon!==false)}
+  <div class="row">${F.num('s','Cỡ kí hiệu',o.s,.5)}${F.num('fs','Cỡ chữ',o.fs,.5)}</div>
+  <div class="row">${F.num('dx','Dịch nhãn ngang',o.dx||0)}${F.num('dy','Dịch nhãn dọc',o.dy||0)}</div>
+  ${F.text('legend','Tên trong chú thích',o.legend,AREA[o.kind]?.name)}`;
+ }
+ if(o.type==='symbol'){
+  h=`<p class="ptitle">Kí hiệu</p>
+  ${F.sel('kind','Loại',o.kind,Object.entries(SYM).map(([k,v])=>[k,v.name]))}
+  ${F.text('name','Tên',o.name,'vd. P2')}${F.text('area','Diện tích (m²)',o.area,'vd. 1500 — bỏ trống nếu không ghi')}
+  <div class="row">${F.num('s','Cỡ kí hiệu',o.s,.5)}${F.num('fs','Cỡ chữ',o.fs,.5)}</div>
+  <div class="row">${F.num('dx','Dịch nhãn ngang',o.dx||0)}${F.num('dy','Dịch nhãn dọc',o.dy||0)}</div>
+  ${F.text('legend','Tên trong chú thích',o.legend,SYM[o.kind]?.name)}`;
+ }
+ if(o.type==='text'){
+  h=`<p class="ptitle">Chữ ghi chú</p>${F.area('text','Nội dung (xuống dòng bằng Enter)',o.text)}
+  <div class="row">${F.num('fs','Cỡ chữ',o.fs,.5)}${F.color('color','Màu chữ',o.color)}</div>
+  <div class="row">${F.sel('anchor','Căn lề',o.anchor||'start',[['start','Trái'],['middle','Giữa'],['end','Phải']])}${F.num('rot','Góc xoay (°)',o.rot||0)}</div>
+  ${F.chk('bold','Chữ đậm',o.bold)}${F.chk('halo','Viền trắng quanh chữ',o.halo)}${F.chk('box','Khung nền',o.box)}${o.box?F.color('boxFill','Màu khung',o.boxFill||'#ffffff'):''}`;
+ }
+ if(o.type==='cut'){h=`<p class="ptitle">Vị trí mặt cắt</p>${F.text('label','Kí hiệu',o.label)}<div class="row">${F.num('fs','Cỡ chữ',o.fs,.5)}${F.color('color','Màu',o.color||'#111111')}</div>${F.chk('flip','Đảo hướng nhìn',o.flip)}`}
+ if(o.type==='north')h=`<p class="ptitle">Mũi tên hướng Bắc</p><div class="row">${F.num('s','Cỡ',o.s,1)}${F.color('color','Màu',o.color)}</div>`;
+ if(o.type==='scalebar')h=`<p class="ptitle">Thước tỉ lệ</p><div class="row">${F.num('len','Chiều dài (m)',o.len,10)}${F.num('seg','Số đoạn',o.seg,1)}</div>${F.num('fs','Cỡ chữ',o.fs,.5)}`;
+ if(o.type==='legend')h=`<p class="ptitle">Bảng chú thích</p><p class="note">Tự cập nhật theo các đối tượng đã vẽ. Đổi tên một mục bằng ô “Tên trong chú thích” của đối tượng.</p>${F.text('title','Tiêu đề',o.title)}<div class="row">${F.num('fs','Cỡ chữ',o.fs,.5)}${F.num('op','Độ đục nền (0–1)',o.op??.94,.05)}</div>`;
+ if(o.type==='image')h=`<p class="ptitle">Ảnh chèn (mặt cắt)</p><label>Chiều rộng: ${fmt(o.w,0)} px<input type="range" min="${r2(50*u)}" max="${r2(1500*u)}" step="1" data-k="w" data-t="n" value="${o.w}"></label>${F.chk('border','Khung viền',o.border!==false)}<p class="note">Kéo ô vuông góc dưới phải để đổi cỡ.</p>`;
+ props.innerHTML=h+common;
+}
+let pend=false;
+props.addEventListener('focusin',()=>pend=false);
+props.addEventListener('input',e=>{
+ const el=e.target,k=el.dataset.k;if(!k)return;
+ const tgt=props.dataset.scope==='S'?S:get(sel);if(!tgt)return;
+ const discrete=el.type==='checkbox'||el.tagName==='SELECT';
+ if(discrete||!pend){commit();pend=!discrete}
+ let v=el.type==='checkbox'?el.checked:el.dataset.t==='n'?parseFloat(el.value):el.value;
+ if(el.dataset.t==='n'&&isNaN(v))return;
+ if(k==='exportScale')v=+v;
+ if(k==='w'&&tgt.type==='image')tgt.h=v*tgt.h/tgt.w;
+ tgt[k]=v;
+ if(k==='cls')applyCls(tgt);
+ if(k==='kind'&&tgt.type==='area'){tgt.color=AREA[v].c}
+ if(k==='bgOp'||k==='bgGray'){styleBg();if(k==='bgOp'){const l=el.closest('label');l.firstChild.textContent=`Độ đậm nền: ${Math.round(v*100)}%`}persist();return}
+ render();
+ if(discrete||k==='w')renderPropsKeep();
+});
+function renderPropsKeep(){const a=document.activeElement,k=a?.dataset?.k;renderProps();if(k){const n=props.querySelector(`[data-k="${k}"]`);n?.focus()}}
+props.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,o=sel&&get(sel);
+ if(a==='setScale'){const m=parseFloat($('#scaleM').value);const d=len(sub(scaleDraft.pts[0],scaleDraft.pts[1]));if(!(m>0)||!d)return toast('Nhập chiều dài lớn hơn 0');commit();S.scale=m/d;scaleDraft=null;setTool('select');render();renderProps();toast(`Đã đặt tỉ lệ: 1 px = ${fmt(S.scale,4)} m`);return}
+ if(a==='cancelScale'){scaleDraft=null;renderOverlay();renderProps();return}
+ if(a==='toolScale'){setTool('scale');return}
+ if(a==='reCad'&&lastCad){openCad(null,lastCad);return}
+ if(a==='rmBg'){commit();S.bg=null;setBg();render();renderProps();return}
+ if(a==='copyStats'){const roads=S.objects.filter(x=>x.type==='road');let t='Tên đường\tLộ giới (m)\tChiều dài (m)\n'+roads.map(r=>`${r.name}\t${r.lg}\t${S.scale?Math.round(roadLenPx(r)*S.scale):''}`).join('\n');
+  const ar=S.objects.filter(x=>x.type==='area'||(x.type==='symbol'&&x.area));if(ar.length)t+='\n\nTên\tLoại\tDiện tích\n'+ar.map(x=>`${x.name}\t${(x.type==='area'?AREA:SYM)[x.kind]?.name}\t${areaText(x).replace('S = ','')}`).join('\n');
+  try{await navigator.clipboard.writeText(t);toast('Đã sao chép bảng thống kê')}catch(err){toast('Trình duyệt không cho sao chép')}return}
+ if(!o)return;
+ const i=S.objects.indexOf(o);
+ if(a==='del'){commit();S.objects.splice(i,1);sel=null;render();renderProps()}
+ if(a==='dup')dupSel();
+ if(a==='up'&&i<S.objects.length-1){commit();S.objects.splice(i,1);S.objects.splice(i+1,0,o);render()}
+ if(a==='down'&&i>0){commit();S.objects.splice(i,1);S.objects.splice(i-1,0,o);render()}
+ if(a==='reverse'){commit();o.pts.reverse();[o.l1,o.l2]=[o.l2,o.l1];render();renderProps()}
+ if(a==='toSection'){const lg=parseFloat(String(o.lg).replace(',','.'));const keys=Object.keys(SEC_PRE);const key=keys.find(k=>Math.abs(parseFloat(k.replace(',','.'))-lg)<.01);
+  commit();const n=S.sections.length+1;const sec=mkSection(`MẶT CẮT ${n}-${n}`,key||'30');sec.cap=[o.name,o.lg?`Lộ giới ${String(o.lg).replace('.',',')}m`:''].filter(Boolean).join(' - ');
+  if(!key&&lg>0){const k2=lg/30;sec.parts.forEach(p=>p.w=r2(p.w*k2))}
+  S.sections.push(sec);S.secIdx=S.sections.length-1;showView('sec');toast(key?'Đã tạo mặt cắt từ mẫu lộ giới '+key+'m':'Đã tạo mặt cắt, hãy chỉnh bề rộng các thành phần')}
+});
+function dupSel(){const o=sel&&get(sel);if(!o)return;commit();const c=JSON.parse(JSON.stringify(o));c.id=uid();const d=10*U();if(c.pts)c.pts.forEach(p=>{p.x+=d;p.y+=d});else{c.x+=d;c.y+=d}S.objects.push(c);sel=c.id;render();renderProps()}
+
+/* ---------- pointer interaction ---------- */
+function toWorld(e){const r=svg.getBoundingClientRect();return{x:(e.clientX-r.left-view.tx)/view.k,y:(e.clientY-r.top-view.ty)/view.k}}
+function snap(p,ex,e){
+ if(e&&e.shiftKey&&draft&&draft.pts.length){const a=draft.pts[draft.pts.length-1],v=sub(p,a),L=len(v),ang=Math.round(Math.atan2(v.y,v.x)/(Math.PI/12))*(Math.PI/12);return{x:a.x+Math.cos(ang)*L,y:a.y+Math.sin(ang)*L}}
+ const th=10/view.k;let best=null,bd=th;
+ for(const o of S.objects){if(!o.pts||o.id===ex)continue;for(const q of o.pts){const d=len(sub(p,q));if(d<bd){bd=d;best=q}}}
+ if(draft)for(const q of draft.pts.slice(0,-1)){const d=len(sub(p,q));if(d<bd){bd=d;best=q}}
+ return best?{x:best.x,y:best.y}:{x:p.x,y:p.y};
+}
+svg.addEventListener('pointerdown',e=>{
+ if(e.button===2)return;
+ svg.setPointerCapture(e.pointerId);
+ const p=toWorld(e);lastP=p;
+ if(e.button===1||space||tool==='pan'){drag={m:'pan',sx:e.clientX,sy:e.clientY,tx:view.tx,ty:view.ty};svg.style.cursor='grabbing';return}
+ if(tool==='select'){
+  const h=e.target.closest('[data-h]');
+  if(h){const [id,i]=h.dataset.h.split(':'),o=get(id);
+   if(i==='rs'){drag={m:'rs',o,p0:p,w0:o.w,h0:o.h,c:false};return}
+   if(e.altKey){const min=o.type==='area'?3:2;if(o.pts.length>min){commit();o.pts.splice(+i,1);render()}return}
+   drag={m:'v',o,i:+i,c:false};return}
+  const t=e.target.closest('[data-id]');
+  if(t){const o=get(t.dataset.id);if(sel!==o.id)select(o.id);drag={m:'move',o,last:p,c:false};return}
+  if(sel)select(null);
+  drag={m:'pan',sx:e.clientX,sy:e.clientY,tx:view.tx,ty:view.ty};return;
+ }
+ if(['road','area','cut','scale'].includes(tool)){
+  const q=snap(p,null,e);
+  if(!draft){draft={type:tool,pts:[q]};if(tool==='scale'){scaleDraft=null;renderProps()}}
+  else draft.pts.push(q);
+  if((tool==='cut'||tool==='scale')&&draft.pts.length===2)finishDraft();
+  renderOverlay();return;
+ }
+ const u=U();
+ if(tool==='symbol'){commit();const n=S.objects.filter(o=>o.kind===curSym).length+1;
+  const o={id:uid(),type:'symbol',kind:curSym,x:p.x,y:p.y,s:r2(22*u),fs:r2(11*u),name:curSym==='parking'?'P'+n:'',area:'',dx:0,dy:0,legend:''};
+  S.objects.push(o);sel=o.id;render();renderProps();return}
+ if(tool==='text'){commit();const o={id:uid(),type:'text',x:p.x,y:p.y,text:'Ghi chú',fs:r2(14*u),color:'#111111',bold:false,halo:true,box:false,anchor:'start',rot:0};
+  S.objects.push(o);setTool('select');select(o.id);render();setTimeout(()=>{const ta=props.querySelector('textarea');ta?.focus();ta?.select()},0);return}
+});
+svg.addEventListener('pointermove',e=>{
+ const p=toWorld(e);lastP=p;
+ $('#stXY').textContent=`${Math.round(p.x)}, ${Math.round(p.y)}`+(S.scale?` px · ${fmt(p.x*S.scale,1)}, ${fmt(p.y*S.scale,1)} m`:' px');
+ if(!drag){if(draft)renderOverlay();return}
+ if(drag.m==='pan'){view.tx=drag.tx+e.clientX-drag.sx;view.ty=drag.ty+e.clientY-drag.sy;applyView();return}
+ if(!drag.c){commit();drag.c=true}
+ const o=drag.o;
+ if(drag.m==='move'){const dx=p.x-drag.last.x,dy=p.y-drag.last.y;drag.last=p;if(o.pts)o.pts.forEach(q=>{q.x+=dx;q.y+=dy});else{o.x+=dx;o.y+=dy}}
+ if(drag.m==='v'){o.pts[drag.i]=snap(p,o.id)}
+ if(drag.m==='rs'){o.w=Math.max(20,drag.w0+(p.x-drag.p0.x));o.h=o.w*drag.h0/drag.w0}
+ render();
+});
+svg.addEventListener('pointerup',()=>{if(drag&&drag.c&&drag.o)renderProps();drag=null;svg.style.cursor=''});
+svg.addEventListener('dblclick',e=>{
+ if(draft&&(draft.type==='road'||draft.type==='area')){finishDraft();return}
+ if(tool!=='select')return;
+ const t=e.target.closest('[data-id]');if(!t)return;const o=get(t.dataset.id);if(!o||!o.pts||o.type==='cut')return;
+ const p=toWorld(e);let bi=-1,bd=1e9,bp=null;const n=o.pts.length,segs=o.type==='area'?n:n-1;
+ for(let i=0;i<segs;i++){const a=o.pts[i],b=o.pts[(i+1)%n],ab=sub(b,a),t2=Math.max(0,Math.min(1,((p.x-a.x)*ab.x+(p.y-a.y)*ab.y)/((ab.x**2+ab.y**2)||1))),q={x:a.x+ab.x*t2,y:a.y+ab.y*t2},d=len(sub(p,q));if(d<bd){bd=d;bi=i;bp=q}}
+ if(bi>=0){commit();o.pts.splice(bi+1,0,bp);render()}
+});
+svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+svg.addEventListener('contextmenu',e=>{if(draft){e.preventDefault();finishDraft()}});
+function finishDraft(){
+ if(!draft)return;const d=draft;draft=null;
+ const pts=[];for(const p of d.pts)if(!pts.length||len(sub(p,pts[pts.length-1]))>2/view.k)pts.push(p);
+ const u=U();
+ if(d.type==='road'&&pts.length>=2){commit();const o=newRoad(pts);S.objects.push(o);sel=o.id;render();renderProps();setTimeout(()=>props.querySelector('[data-k=name]')?.focus(),0)}
+ else if(d.type==='area'&&pts.length>=3){commit();const n=S.objects.filter(o=>o.type==='area'&&o.kind===curArea).length+1;
+  const o={id:uid(),type:'area',kind:curArea,pts,name:curArea==='parking'?'Bãi đỗ xe P'+n:AREA[curArea].name,auto:!!S.scale,area:'',color:AREA[curArea].c,op:.35,hatch:true,glow:true,dashed:false,showIcon:true,s:r2(20*u),fs:r2(11*u),dx:0,dy:0,legend:''};
+  S.objects.push(o);sel=o.id;render();renderProps()}
+ else if(d.type==='cut'&&pts.length===2){commit();const n=S.objects.filter(o=>o.type==='cut').length+1;const o={id:uid(),type:'cut',pts,label:String(n),fs:r2(14*u),color:'#111111',flip:false};S.objects.push(o);sel=o.id;render();renderProps()}
+ else if(d.type==='scale'&&pts.length===2){scaleDraft={type:'scale',pts};sel=null;renderProps();setTimeout(()=>{$('#scaleM')?.focus();$('#scaleM')?.select()},0)}
+ renderOverlay();
+}
+addEventListener('keydown',e=>{
+ const tg=e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
+ if($('#mapView').hidden)return;
+ const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
+ if(c&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo();return}
+ if(c&&k==='y'){e.preventDefault();doRedo();return}
+ if(c&&k==='d'){e.preventDefault();dupSel();return}
+ if(c)return;
+ if(e.key===' '){space=true;e.preventDefault();return}
+ if(e.key==='Enter'){finishDraft();return}
+ if(e.key==='Escape'){if(draft){draft=null;renderOverlay()}else if(scaleDraft){scaleDraft=null;renderOverlay();renderProps()}else select(null);return}
+ if((e.key==='Delete'||e.key==='Backspace')&&sel){commit();S.objects=S.objects.filter(o=>o.id!==sel);sel=null;render();renderProps();return}
+ if(e.key.startsWith('Arrow')&&sel){e.preventDefault();const o=get(sel),st=(e.shiftKey?10:1)/view.k,dx=e.key==='ArrowLeft'?-st:e.key==='ArrowRight'?st:0,dy=e.key==='ArrowUp'?-st:e.key==='ArrowDown'?st:0;commit();if(o.pts)o.pts.forEach(q=>{q.x+=dx;q.y+=dy});else{o.x+=dx;o.y+=dy}render();return}
+ const t=TOOLS.find(x=>x[2].toLowerCase()===k);if(t)setTool(t[0]);
+});
+addEventListener('keyup',e=>{if(e.key===' ')space=false});
+$('#zIn').onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1.3,r.width/2,r.height/2)};
+$('#zOut').onclick=()=>{const r=stage.getBoundingClientRect();zoomAt(1/1.3,r.width/2,r.height/2)};
+$('#zFit').onclick=fit;
+new ResizeObserver(()=>{if(!view.fitted&&stage.clientWidth){view.fitted=true;fit()}}).observe(stage);
+
+/* ---------- files ---------- */
+let dl=null;
+window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
+async function saveFile(name,blob){
+ if(dl){try{await dl.save({filename:name,data:blob});toast('Đã lưu '+name)}catch(err){toast(err?.code==='declined'?'Đã hủy lưu file':'Không lưu được file: '+(err?.message||err?.code||err))}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);toast('Đã tải '+name);
+}
+const slug=s=>(String(s||'ban-ve').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^\w-]+/g,'-').replace(/^-+|-+$/g,'')||'ban-ve');
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Không tải được thư viện đọc PDF'));document.head.append(s)})}
+function ask(title,label,val){return new Promise(res=>{const d=$('#dlg');$('#dlgT').textContent=title;$('#dlgL').innerHTML=`${esc(label)}<input id="dlgI" type="number" value="${esc(val)}">`;d.returnValue='';d.onclose=()=>res(d.returnValue==='ok'?$('#dlgI').value:null);d.showModal();$('#dlgI').select()})}
+async function pdfToImage(file){
+ const PV='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+ let lib=window.pdfjsLib||window['pdfjs-dist/build/pdf'];
+ if(!lib){toast('Đang tải bộ đọc PDF…');await loadScript(PV+'pdf.worker.min.js');await loadScript(PV+'pdf.min.js');lib=window.pdfjsLib||window['pdfjs-dist/build/pdf']}
+ const pdf=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+ let pg=1;if(pdf.numPages>1){const v=await ask('Chọn trang PDF',`Trang (1–${pdf.numPages})`,1);if(v==null)return null;pg=Math.max(1,Math.min(pdf.numPages,parseInt(v)||1))}
+ const page=await pdf.getPage(pg),v1=page.getViewport({scale:1}),sc=Math.min(8,5000/Math.max(v1.width,v1.height)),vw=page.getViewport({scale:sc});
+ const c=document.createElement('canvas');c.width=Math.round(vw.width);c.height=Math.round(vw.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+ toast('Đang dựng trang PDF…');await page.render({canvasContext:ctx,viewport:vw}).promise;
+ return{src:c.toDataURL('image/jpeg',.9),w:c.width,h:c.height};
+}
+function imgSize(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res({w:i.naturalWidth,h:i.naturalHeight});i.onerror=()=>rej(new Error('Không đọc được ảnh'));i.src=src})}
+async function openBg(file){
+ if(!file)return;
+ try{
+  let bg;
+  if(/\.(dwg|dxf)$/i.test(file.name))return openCad(file);
+  if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name))bg=await pdfToImage(file);
+  else{const src=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)});bg={src,...await imgSize(src)}}
+  if(!bg)return;
+  const hadObjs=S.objects.length;commit();S.bg=bg;
+  if(hadObjs&&S.demo){S.objects=[];S.scale=null;S.demo=false;$('#stNote').textContent=''}
+  S.name=slug(file.name.replace(/\.[^.]+$/,''));
+  setBg();render();renderProps();fit();toast('Đã mở nền: '+file.name+' — hãy “Đặt tỉ lệ nền” để tính diện tích, chiều dài');
+ }catch(err){toast('Lỗi mở file: '+(err.message||err))}
+}
+/* ---------- AutoCAD DWG/DXF ---------- */
+let cadMod=null,lastCad=null;
+const UNITS=[['1','Mét (m)'],['0.001','Milimét (mm)'],['0.01','Xentimét (cm)'],['1000','Kilômét (km)'],['0.3048','Feet'],['0.0254','Inch']];
+function useBg(bg,name){
+ const hadObjs=S.objects.length;commit();S.bg=bg;
+ if(hadObjs&&S.demo){S.objects=[];S.scale=null;S.demo=false;$('#stNote').textContent=''}
+ S.name=slug(name.replace(/\.[^.]+$/,''));
+ setBg();render();renderProps();fit();
+}
+async function openCad(file,reuse){
+ let model;
+ if(reuse){model=reuse.model}
+ else{
+  toast('Đang tải bộ đọc AutoCAD (lần đầu khoảng 8 MB)…');
+  try{cadMod=cadMod||await import('./lib/cad-import.js')}catch(err){toast('Không tải được bộ đọc AutoCAD. Hãy mở app qua link Claude (file HTML mở trực tiếp không đọc được DWG).');return}
+  toast('Đang đọc '+file.name+'…');
+  await new Promise(r=>setTimeout(r,30));
+  try{model=await cadMod.readCad(file)}catch(err){toast('Không đọc được bản vẽ: '+(err.message||err)+'. Thử lưu lại bằng AutoCAD (Save As DWG 2018 hoặc DXF).');return}
+  if(!model.count){toast('Bản vẽ không có đối tượng nào trong Model.');return}
+ }
+ const m=model,U2={1:'0.0254',2:'0.3048',4:'0.001',5:'0.01',6:'1',7:'1000'};
+ const prev=reuse?.opts;
+ const o=prev?{...prev,hidden:new Set(prev.hidden)}:{unit:U2[m.insunits]||(Math.max(m.box.w,m.box.h)>20000?'0.001':'1'),mode:'cad',fills:true,fillA:.85,lw:1,text:true,enc:'auto',frame:'auto',size:6000,hidden:new Set(m.layers.filter(l=>!l.on).map(l=>l.name))};
+ const lock=!!reuse;
+ const hexc=n=>'#'+(n&0xffffff).toString(16).padStart(6,'0');
+ const op=$('#cadOp');
+ op.innerHTML=`<p class="ptitle" style="margin:0">${esc(file?.name||reuse.name)}</p>
+ <p class="note" style="margin:0">${fmt(m.count)} đối tượng · ${m.layers.length} layer${m.enc?' · phát hiện font '+(m.enc==='vni'?'VNI':'TCVN3 (.Vn)'):''}</p>
+ <label>Đơn vị bản vẽ<select id="cU" ${lock?'disabled':''}>${UNITS.map(([v,n])=>`<option value="${v}"${v===o.unit?' selected':''}>${n}</option>`).join('')}</select></label>
+ <div class="row"><label>Màu<select id="cM"><option value="cad">Theo bản vẽ</option><option value="gray">Xám nhạt (làm nền)</option><option value="mono">Đen trắng</option></select></label>
+ <label>Độ dày nét<select id="cW">${[.5,1,1.5,2,3].map(v=>`<option${v===o.lw?' selected':''}>${v}</option>`).join('')}</select></label></div>
+ <label class="ck"><input type="checkbox" id="cF"${o.fills?' checked':''}>Tô màu hatch / solid</label>
+ <label>Độ đậm màu tô<input type="range" id="cA" min="0.15" max="1" step="0.05" value="${o.fillA}"></label>
+ <label class="ck"><input type="checkbox" id="cT"${o.text?' checked':''}>Hiện chữ</label>
+ <label>Mã chữ tiếng Việt<select id="cE"><option value="auto">Tự nhận theo font</option><option value="tcvn3">TCVN3 (ABC, .VnTime)</option><option value="vni">VNI</option><option value="none">Unicode (giữ nguyên)</option></select></label>
+ <div class="row"><label>Khung<select id="cB" ${lock?'disabled':''}><option value="auto">Tự động</option><option value="full">Toàn bộ</option></select></label>
+ <label>Độ phân giải<select id="cS" ${lock?'disabled':''}>${[4000,6000,8000,10000].map(v=>`<option value="${v}"${v===o.size?' selected':''}>${fmt(v)} px</option>`).join('')}</select></label></div>
+ ${lock?'<p class="note" style="margin:0">Đang vẽ lại nền: giữ nguyên khung, độ phân giải và tỉ lệ để các đối tượng đã vẽ không bị lệch.</p>':''}
+ <div style="display:flex;gap:6px;align-items:center"><input id="cQ" placeholder="Lọc layer…" style="flex:1"><button id="cAll" style="min-height:34px">Bật hết</button><button id="cNone" style="min-height:34px">Tắt hết</button></div>
+ <div class="lays" id="cL">${m.layers.map(l=>`<label data-n="${esc(l.name.toLowerCase())}"><input type="checkbox" data-l="${esc(l.name)}"${o.hidden.has(l.name)?'':' checked'}><i style="background:${hexc(l.rgb)}"></i>${esc(l.name)}<small>${fmt(l.n)}</small></label>`).join('')}</div>`;
+ $('#cM').value=o.mode;$('#cE').value=o.enc;$('#cB').value=o.frame;
+ const cv=$('#cadCv');let t=0;
+ const draw=()=>{clearTimeout(t);t=setTimeout(()=>{const box=o.frame==='full'?m.full:m.box;cadMod.rasterize(m,{...o,box,size:Math.min(1100,Math.round(900*devicePixelRatio))},cv);
+  const k=o.size/Math.max(box.w,box.h);$('#cadInfo').textContent=`Ảnh nền ${fmt(Math.round(box.w*k))} × ${fmt(Math.round(box.h*k))} px · khổ thật ${fmt(box.w*o.unit,0)} × ${fmt(box.h*o.unit,0)} m`},120)};
+ op.oninput=e=>{const el=e.target;
+  if(el.dataset.l!=null){el.checked?o.hidden.delete(el.dataset.l):o.hidden.add(el.dataset.l)}
+  else if(el.id==='cQ'){const q=el.value.toLowerCase();for(const lb of op.querySelectorAll('#cL label'))lb.hidden=!lb.dataset.n.includes(q);return}
+  else{o.unit=$('#cU').value;o.mode=$('#cM').value;o.lw=+$('#cW').value;o.fills=$('#cF').checked;o.fillA=+$('#cA').value;o.text=$('#cT').checked;o.enc=$('#cE').value;o.frame=$('#cB').value;o.size=+$('#cS').value}
+  draw()};
+ op.onclick=e=>{if(e.target.id!=='cAll'&&e.target.id!=='cNone')return;const on=e.target.id==='cAll';for(const lb of op.querySelectorAll('#cL label')){if(lb.hidden)continue;const c=lb.querySelector('input');c.checked=on;on?o.hidden.delete(c.dataset.l):o.hidden.add(c.dataset.l)}draw()};
+ draw();
+ const d=$('#cadDlg');
+ const ok=await new Promise(res=>{$('#cadOk').onclick=()=>{res(true);d.close()};$('#cadCancel').onclick=()=>{res(false);d.close()};d.onclose=()=>res(false);d.showModal()});
+ if(!ok)return;
+ toast('Đang dựng ảnh nền…');await new Promise(r=>setTimeout(r,30));
+ try{
+  const box=o.frame==='full'?m.full:m.box;
+  const out=cadMod.rasterize(m,{...o,box,size:o.size});
+  const blob=await new Promise(r=>out.canvas.toBlob(r,'image/png'));
+  let src=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(blob)});
+  if(blob.size>30e6)src=out.canvas.toDataURL('image/jpeg',.9);
+  const name=file?.name||reuse.name;
+  if(reuse){commit();S.bg={src,w:out.W,h:out.H};setBg();render();toast('Đã vẽ lại nền theo layer đã chọn')}
+  else{useBg({src,w:out.W,h:out.H},name);S.scale=(+o.unit)/out.k;render();renderProps();toast(`Đã mở ${name} · tỉ lệ tự đặt theo bản vẽ: 1 px = ${fmt(S.scale,4)} m`)}
+  lastCad={model:m,name,opts:{...o,hidden:[...o.hidden]}};
+  renderProps();
+ }catch(err){toast('Lỗi dựng ảnh: '+(err.message||err)+'. Thử giảm độ phân giải.')}
+}
+$('#bOpen').onclick=$('#bOpen2').onclick=()=>$('#fBg').click();
+$('#fBg').onchange=e=>{openBg(e.target.files[0]);e.target.value=''};
+stage.addEventListener('dragover',e=>e.preventDefault());
+stage.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)/json$/i.test(f.name)?loadProject(f):openBg(f)});
+$('#bSaveP').onclick=()=>saveFile(slug(S.name)+'.htkt.json',new Blob([JSON.stringify(S)],{type:'application/json'}));
+$('#bLoadP').onclick=()=>$('#fProj').click();
+$('#fProj').onchange=e=>{loadProject(e.target.files[0]);e.target.value=''};
+async function loadProject(f){if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.objects))throw new Error('File không đúng định dạng');commit();S=Object.assign(defaultState(),d);sel=null;renderAll();fit();toast('Đã mở dự án')}catch(err){toast('Lỗi: '+err.message)}}
+
+async function svgToPng(str,W,H){
+ const url=URL.createObjectURL(new Blob([str],{type:'image/svg+xml;charset=utf-8'}));
+ try{
+  const img=new Image();
+  await new Promise((res,rej)=>{img.onload=res;img.onerror=()=>rej(new Error('Không dựng được ảnh'));img.src=url});
+  const c=document.createElement('canvas');c.width=Math.round(W);c.height=Math.round(H);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+  return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Ảnh quá lớn, hãy giảm độ phân giải')),'image/png'));
+ }finally{URL.revokeObjectURL(url)}
+}
+async function exportMap(){
+ let box;
+ if(S.exportArea==='view'){const r=stage.getBoundingClientRect();box=[-view.tx/view.k,-view.ty/view.k,r.width/view.k,r.height/view.k]}
+ else if(S.bg)box=[0,0,S.bg.w,S.bg.h];
+ else{const b=objsG.getBBox(),m=40*U();box=[b.x-m,b.y-m,b.width+2*m,b.height+2*m]}
+ box=box.map(r2);
+ let W=box[2]*(+S.exportScale||1),H=box[3]*(+S.exportScale||1);const lim=Math.min(1,16000/Math.max(W,H),Math.sqrt(1.2e8/(W*H)));W*=lim;H*=lim;
+ const bg=S.bg?`<image href="${S.bg.src}" x="0" y="0" width="${S.bg.w}" height="${S.bg.h}" preserveAspectRatio="none" opacity="${S.bgOp??1}"${S.bgGray?' filter="url(#gray)"':''}/>`:'';
+ const str=`<svg xmlns="${NS}" width="${Math.round(W)}" height="${Math.round(H)}" viewBox="${box.join(' ')}"><defs>${$('#defs').innerHTML}</defs><rect x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" fill="#fff"/>${bg}${objsG.innerHTML}</svg>`;
+ toast('Đang xuất ảnh…');
+ try{const blob=await svgToPng(str,W,H);await saveFile(slug(S.name)+'.png',blob)}catch(err){toast(err.message)}
+}
+$('#bExport').onclick=()=>$('#mapView').hidden?exportSection():exportMap();
+
+/* ---------- views ---------- */
+function showView(v){$('#mapView').hidden=v!=='map';$('#secView').hidden=v!=='sec';$('#vMap').classList.toggle('on',v==='map');$('#vSec').classList.toggle('on',v==='sec');if(v==='sec')renderSec();else{renderProps();renderOverlay()}}
+$('#vMap').onclick=()=>showView('map');$('#vSec').onclick=()=>showView('sec');
+$('#cats').innerHTML=CATS.map(([id,n,on])=>`<button ${on?'class="on"':'disabled title="Sẽ bổ sung theo yêu cầu chi tiết của hạng mục"'}>${n}${on?'':' <small>sắp có</small>'}</button>`).join('');
+
+/* ---------- cross-section ---------- */
+const sec=()=>S.sections[S.secIdx]||S.sections[0];
+function sectionSVG(sc){
+ const k=28,Ps=sc.parts,W=Ps.reduce((a,p)=>a+(+p.w||0),0),sL=Math.max(0,+sc.setL||0),sR=Math.max(0,+sc.setR||0);
+ const bw=sc.bld?5:1.5,M=40,X=m=>M+(bw+sL+m)*k;
+ const y0=(sc.bld?16:11.5)*k+60,cb=.18*k,th=.35*k;
+ const TW=2*M+(2*bw+sL+sR+W)*k;
+ const yN=y0+1.2*k+20,yD1=yN+34,yD2=yD1+40,yT=yD2+58,H=yT+46;
+ const t=(x,y,s,fs,o={})=>`<text x="${r2(x)}" y="${r2(y)}" font-size="${fs}" text-anchor="${o.a||'middle'}" fill="${o.f||'#111'}" font-weight="${o.b?700:400}">${esc(s)}</text>`;
+ let g='',deco='';
+ g+=`<rect x="${M}" y="${r2(y0+th)}" width="${r2(TW-2*M)}" height="${r2(.8*k)}" fill="url(#earth)"/>`;
+ if(sc.bld)for(const x0 of [X(-sL)-bw*k,X(W+sR)]){const hb=14*k;g+=`<rect x="${r2(x0)}" y="${r2(y0-cb-hb)}" width="${r2(bw*k)}" height="${r2(hb)}" fill="#eceff1" stroke="#90a4ae" stroke-width="1.2"/>`;
+  for(let fy=1;fy<5;fy++)for(let fx=0;fx<3;fx++)g+=`<rect x="${r2(x0+(.5+fx*1.55)*k)}" y="${r2(y0-cb-hb+(fy*3.3-2.3)*k)}" width="${r2(1*k)}" height="${r2(1.6*k)}" fill="#cfd8dc"/>`}
+ const gnd=(x1,x2)=>`<rect x="${r2(x1)}" y="${r2(y0-cb)}" width="${r2(x2-x1)}" height="${r2(cb+th)}" fill="#c5e1a5" stroke="#7cb342" stroke-width="1"/>`;
+ if(sL>0)g+=gnd(X(-sL),X(0));if(sR>0)g+=gnd(X(W),X(W+sR));
+ g+=gnd(M,X(-sL)-(sc.bld?bw*k:0));g+=gnd(X(W+sR)+(sc.bld?bw*k:0),TW-M);
+ const tree=(x,b)=>`<g><rect x="${r2(x-.13*k)}" y="${r2(b-3.2*k)}" width="${r2(.26*k)}" height="${r2(3.2*k)}" fill="#6d4c41"/><circle cx="${r2(x-.95*k)}" cy="${r2(b-4.1*k)}" r="${r2(1.15*k)}" fill="#7cb342" stroke="#33691e" stroke-width="1.2"/><circle cx="${r2(x+.95*k)}" cy="${r2(b-4.1*k)}" r="${r2(1.15*k)}" fill="#7cb342" stroke="#33691e" stroke-width="1.2"/><circle cx="${r2(x)}" cy="${r2(b-5*k)}" r="${r2(1.45*k)}" fill="#8bc34a" stroke="#33691e" stroke-width="1.2"/></g>`;
+ const lamp=(x,b,dir)=>{const top=b-9*k;let s=`<line x1="${r2(x)}" y1="${r2(b)}" x2="${r2(x)}" y2="${r2(top)}" stroke="#455a64" stroke-width="${r2(.16*k)}"/>`;
+  for(const d of dir?[dir]:[-1,1]){const ex=x+d*1.9*k;s+=`<polygon points="${r2(ex-.35*k)},${r2(top+.1*k)} ${r2(ex+.35*k)},${r2(top+.1*k)} ${r2(ex+2.2*k)},${r2(b)} ${r2(ex-2.2*k)},${r2(b)}" fill="#fff59d" opacity=".35"/><path d="M${r2(x)},${r2(top+.7*k)}Q${r2(x)},${r2(top)} ${r2(x+d*.7*k)},${r2(top)}L${r2(ex)},${r2(top)}" fill="none" stroke="#455a64" stroke-width="${r2(.1*k)}"/><rect x="${r2(ex-.38*k)}" y="${r2(top-.05*k)}" width="${r2(.76*k)}" height="${r2(.2*k)}" rx="2" fill="#263238"/>`}
+  return s};
+ const car=(x,i)=>{const C=['#90caf9','#ef9a9a','#fff59d','#a5d6a7','#ce93d8'][i%5];return`<g stroke="#263238" stroke-width="1.1"><path d="M${r2(x-.72*k)},${r2(y0-1.15*k)}L${r2(x-.56*k)},${r2(y0-1.62*k)}L${r2(x+.56*k)},${r2(y0-1.62*k)}L${r2(x+.72*k)},${r2(y0-1.15*k)}Z" fill="#b3e5fc"/><rect x="${r2(x-.92*k)}" y="${r2(y0-1.17*k)}" width="${r2(1.84*k)}" height="${r2(.78*k)}" rx="${r2(.15*k)}" fill="${C}"/><rect x="${r2(x-.86*k)}" y="${r2(y0-.42*k)}" width="${r2(.3*k)}" height="${r2(.42*k)}" fill="#212121"/><rect x="${r2(x+.56*k)}" y="${r2(y0-.42*k)}" width="${r2(.3*k)}" height="${r2(.42*k)}" fill="#212121"/><circle cx="${r2(x-.6*k)}" cy="${r2(y0-.85*k)}" r="${r2(.11*k)}" fill="#fffde7"/><circle cx="${r2(x+.6*k)}" cy="${r2(y0-.85*k)}" r="${r2(.11*k)}" fill="#fffde7"/></g>`};
+ const bike=x=>`<g fill="none" stroke="#37474f" stroke-width="1.6"><circle cx="${r2(x-.5*k)}" cy="${r2(y0-.34*k)}" r="${r2(.33*k)}"/><circle cx="${r2(x+.5*k)}" cy="${r2(y0-.34*k)}" r="${r2(.33*k)}"/><path d="M${r2(x-.5*k)},${r2(y0-.34*k)}L${r2(x-.1*k)},${r2(y0-.95*k)}L${r2(x+.35*k)},${r2(y0-.95*k)}L${r2(x+.5*k)},${r2(y0-.34*k)}M${r2(x-.1*k)},${r2(y0-.95*k)}L${r2(x)},${r2(y0-.34*k)}"/></g>`;
+ const mid=X(W/2);let acc=0,ci=0;
+ Ps.forEach((p,i)=>{
+  const w=+p.w||0,x1=X(acc),x2=X(acc+w),cx=(x1+x2)/2,L=Ps[i-1],R=Ps[i+1],cL=L&&roadLike(L.t),cR=R&&roadLike(R.t);
+  if(roadLike(p.t)){
+   g+=`<rect x="${r2(x1)}" y="${r2(y0)}" width="${r2(x2-x1)}" height="${r2(th)}" fill="${p.t==='bike'?'#b5534b':p.t==='parkl'?'#616161':'#424242'}"/>`;
+   if(p.t==='road'){const n=+p.lanes||Math.max(1,Math.round(w/3.5)),lw=w/n;
+    for(let j=1;j<n;j++)g+=`<rect x="${r2(X(acc+j*lw)-.08*k)}" y="${r2(y0-1.5)}" width="${r2(.16*k)}" height="2" fill="#fff"/>`;
+    if(sc.cars)for(let j=0;j<n;j++)deco+=car(X(acc+(j+.5)*lw),ci++);
+    if(sc.slope){const dir=cx<mid-1?-1:cx>mid+1?1:0;const ty=y0-2.3*k;
+     if(dir)deco+=t(cx,ty,'i = 2%',13,{f:'#37474f'})+`<path d="M${r2(cx-dir*.9*k)},${r2(ty+6)}L${r2(cx+dir*.9*k)},${r2(ty+6)}M${r2(cx+dir*.9*k)},${r2(ty+6)}l${r2(-dir*6)},-4M${r2(cx+dir*.9*k)},${r2(ty+6)}l${r2(-dir*6)},4" stroke="#37474f" stroke-width="1.2" fill="none"/>`;
+     else deco+=t(cx,ty,'i = 2%',13,{f:'#37474f'})+`<path d="M${r2(cx-.3*k)},${r2(ty+6)}L${r2(cx-1.3*k)},${r2(ty+6)}l6,-4M${r2(cx-1.3*k)},${r2(ty+6)}l6,4M${r2(cx+.3*k)},${r2(ty+6)}L${r2(cx+1.3*k)},${r2(ty+6)}l-6,-4M${r2(cx+1.3*k)},${r2(ty+6)}l-6,4" stroke="#37474f" stroke-width="1.2" fill="none"/>`}
+   }
+   if(p.t==='parkl'&&sc.cars)deco+=car(cx,ci++);
+   if(p.t==='bike'&&sc.cars)deco+=bike(cx);
+  }else{
+   const col=p.t==='sidewalk'?'#d7ccc8':p.t==='median'?'#aed581':'#9ccc65';
+   g+=`<rect x="${r2(x1)}" y="${r2(y0-cb)}" width="${r2(x2-x1)}" height="${r2(cb+th)}" fill="${col}" stroke="#8d6e63" stroke-width=".8"/>`;
+   if(p.t==='sidewalk')for(let m=.5;m<w;m+=.5)g+=`<line x1="${r2(X(acc+m))}" y1="${r2(y0-cb)}" x2="${r2(X(acc+m))}" y2="${r2(y0-cb+.08*k)}" stroke="#8d6e63" stroke-width=".8"/>`;
+   if(cL)g+=`<rect x="${r2(x1)}" y="${r2(y0-cb)}" width="${r2(.2*k)}" height="${r2(cb+th)}" fill="#9e9e9e" stroke="#616161" stroke-width=".8"/>`;
+   if(cR)g+=`<rect x="${r2(x2-.2*k)}" y="${r2(y0-cb)}" width="${r2(.2*k)}" height="${r2(cb+th)}" fill="#9e9e9e" stroke="#616161" stroke-width=".8"/>`;
+   const b=y0-cb,side=cR&&!cL?1:cL&&!cR?-1:0;
+   if(p.tree){
+    if(side){const off=Math.min(1.6,w/2)*k;deco+=tree(side>0?x2-off:x1+off,b)}
+    else if(p.lamp&&w>=2.6){deco+=tree(cx-w*k/4,b)+tree(cx+w*k/4,b)}
+    else deco+=tree(cx,b);
+   }
+   if(p.lamp){
+    if(side){const lx=side>0?x2-.6*k:x1+.6*k;deco+=lamp(lx,b,side)}
+    else if(cL&&cR)deco+=lamp(cx,b,0);
+    else deco+=lamp(cx,b,cx<mid?1:-1);
+   }
+  }
+  acc+=w;
+ });
+ g+=deco;
+ // boundary extension lines
+ let ext='';acc=0;const bnd=[0];Ps.forEach(p=>{acc+=+p.w||0;bnd.push(acc)});
+ for(const m of bnd)ext+=`<line x1="${r2(X(m))}" y1="${r2(y0+th+3)}" x2="${r2(X(m))}" y2="${r2(yD1+7)}" stroke="#78909c" stroke-width=".8"/>`;
+ const dim=(xa,xb,y,s)=>`<line x1="${r2(xa)}" y1="${y}" x2="${r2(xb)}" y2="${y}" stroke="#222" stroke-width="1"/>`+[xa,xb].map(x=>`<line x1="${r2(x-4)}" y1="${y+4}" x2="${r2(x+4)}" y2="${y-4}" stroke="#222" stroke-width="1.8"/>`).join('')+t((xa+xb)/2,y-6,s,14);
+ // names + dims row 1
+ acc=0;Ps.forEach(p=>{const w=+p.w||0,x1=X(acc),x2=X(acc+w),nm=PART[p.t]?.name||'',fit=(x2-x1)>nm.length*7.2;
+  g+=t((x1+x2)/2,yN,fit?nm:PART[p.t]?.s||'',13,{f:'#37474f'});g+=dim(x1,x2,yD1,fmt(w));acc+=w});
+ // red lines, building lines, centerline
+ const lt=y0-(sc.bld?14.8:10.5)*k;
+ const vline=(x,c,da,y2)=>`<line x1="${r2(x)}" y1="${r2(lt)}" x2="${r2(x)}" y2="${r2(y2)}" stroke="${c}" stroke-width="1.6" stroke-dasharray="${da}"/>`;
+ g+=vline(X(0),'#e53935','12 4 2 4',yD2+7)+vline(X(W),'#e53935','12 4 2 4',yD2+7);
+ g+=t(X(0),lt-6,'CGĐĐ',13,{f:'#e53935',b:1})+t(X(W),lt-6,'CGĐĐ',13,{f:'#e53935',b:1});
+ if(sL>0||sR>0){g+=vline(X(-sL),'#1e40af','8 4',yD2+7)+vline(X(W+sR),'#1e40af','8 4',yD2+7);g+=t(X(-sL),lt-24,'CGXD',13,{f:'#1e40af',b:1})+t(X(W+sR),lt-24,'CGXD',13,{f:'#1e40af',b:1})}
+ const cm=sc.ctr!==''&&sc.ctr!=null&&!isNaN(parseFloat(sc.ctr))?parseFloat(sc.ctr):W/2;
+ g+=`<line x1="${r2(X(cm))}" y1="${r2(lt+10)}" x2="${r2(X(cm))}" y2="${r2(y0+th+.8*k+8)}" stroke="#111" stroke-width="1.2" stroke-dasharray="16 4 3 4"/>`+t(X(cm),lt+2,'TIM ĐƯỜNG',12,{b:1});
+ // dims row 2
+ if(sL>0)g+=dim(X(-sL),X(0),yD2,fmt(sL));
+ if(sR>0)g+=dim(X(W),X(W+sR),yD2,fmt(sR));
+ g+=dim(X(0),X(W),yD2,fmt(W));
+ // title
+ const tw=String(sc.name||'').length*13;
+ g+=t(TW/2,yT,sc.name||'MẶT CẮT',24,{b:1})+`<line x1="${r2(TW/2-tw/2)}" y1="${yT+6}" x2="${r2(TW/2+tw/2)}" y2="${yT+6}" stroke="#111" stroke-width="1.5"/><line x1="${r2(TW/2-tw/2)}" y1="${yT+10}" x2="${r2(TW/2+tw/2)}" y2="${yT+10}" stroke="#111" stroke-width=".8"/>`;
+ g+=t(TW/2,yT+30,(sc.cap||`Lộ giới ${fmt(W)}m`)+' · Đơn vị: m',14,{f:'#37474f'});
+ const defs=`<defs><pattern id="earth" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><rect width="10" height="10" fill="#d7ccc8"/><line x1="0" y1="0" x2="0" y2="10" stroke="#a1887f" stroke-width="1.5"/></pattern></defs>`;
+ const out=`<svg xmlns="${NS}" width="${r2(TW)}" height="${r2(H)}" viewBox="0 0 ${r2(TW)} ${r2(H)}" font-family="${FONT}">${defs}<rect width="100%" height="100%" fill="#fff"/>${g}${ext}</svg>`;
+ return{svg:out,w:TW,h:H,W};
+}
+function renderSec(){
+ if($('#secView').hidden)return;
+ const sc=sec();
+ const partRow=(p,i)=>`<div class="part"><div class="top"><select data-pk="t" data-pi="${i}" aria-label="Thành phần">${Object.entries(PART).map(([k,v])=>`<option value="${k}"${k===p.t?' selected':''}>${v.name}</option>`).join('')}</select><input type="number" step="0.05" min="0" data-pk="w" data-pi="${i}" value="${p.w}" aria-label="Bề rộng (m)"><span class="mini"><button data-sa="up" data-pi="${i}" aria-label="Lên">↑</button><button data-sa="dn" data-pi="${i}" aria-label="Xuống">↓</button><button data-sa="rm" data-pi="${i}" class="del" aria-label="Xóa">✕</button></span></div>
+  <div class="opts">${roadLike(p.t)?(p.t==='road'?`<label>Số làn <input type="number" min="0" step="1" data-pk="lanes" data-pi="${i}" value="${p.lanes||''}" placeholder="tự động"></label>`:''):`<label><input type="checkbox" data-pk="tree" data-pi="${i}"${p.tree?' checked':''}>Cây xanh</label><label><input type="checkbox" data-pk="lamp" data-pi="${i}"${p.lamp?' checked':''}>Trụ đèn</label>`}</div></div>`;
+ const W=sc.parts.reduce((a,p)=>a+(+p.w||0),0);
+ $('#secForm').innerHTML=`<p class="ptitle">Mặt cắt ngang đường</p>
+ <label>Mặt cắt đang sửa<select id="secSel">${S.sections.map((s,i)=>`<option value="${i}"${i===S.secIdx?' selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+ <div class="btns"><button data-sa="new">Thêm mặt cắt</button><button data-sa="copy">Nhân bản</button>${S.sections.length>1?'<button data-sa="delSec" class="del">Xóa</button>':''}</div>
+ <h3>Mẫu theo lộ giới</h3><div class="btns">${Object.keys(SEC_PRE).map(k=>`<button data-pre="${k}">${k}m</button>`).join('')}</div>
+ <div class="row"><label>Tên mặt cắt<input data-sk="name" value="${esc(sc.name)}"></label><label>Ghi chú dưới tên<input data-sk="cap" value="${esc(sc.cap)}" placeholder="Lộ giới ${fmt(W)}m"></label></div>
+ <h3>Thành phần (trái → phải) · tổng ${fmt(W)} m</h3>
+ ${sc.parts.map(partRow).join('')}
+ <div class="btns"><button data-sa="add">+ Thêm thành phần</button></div>
+ <h3>Chỉ giới & hiển thị</h3>
+ <div class="row"><label>Khoảng lùi trái (m)<input type="number" step="0.5" min="0" data-sk="setL" value="${sc.setL}"></label><label>Khoảng lùi phải (m)<input type="number" step="0.5" min="0" data-sk="setR" value="${sc.setR}"></label></div>
+ <label>Vị trí tim đường tính từ CGĐĐ trái (m)<input type="number" step="0.05" data-sk="ctr" value="${esc(sc.ctr)}" placeholder="${fmt(W/2)} (giữa lộ giới)"></label>
+ <label class="ck"><input type="checkbox" data-sk="bld"${sc.bld?' checked':''}>Vẽ công trình hai bên</label>
+ <label class="ck"><input type="checkbox" data-sk="cars"${sc.cars?' checked':''}>Vẽ xe trên làn</label>
+ <label class="ck"><input type="checkbox" data-sk="slope"${sc.slope?' checked':''}>Ghi độ dốc ngang i = 2%</label>`;
+ const r=sectionSVG(sc);
+ $('#secPrev').innerHTML=`<div class="btns" style="margin:0"><button class="pri" data-sa="png">Xuất PNG mặt cắt</button><button data-sa="ins">Chèn vào bản đồ</button><button data-sa="pngAll">Xuất tất cả mặt cắt</button></div><div class="sheet">${r.svg}</div>`;
+}
+let spend=false;
+$('#secForm').addEventListener('focusin',()=>spend=false);
+$('#secForm').addEventListener('input',e=>{
+ const el=e.target,sc=sec();
+ if(el.id==='secSel'){S.secIdx=+el.value;renderSec();persist();return}
+ const disc=el.type==='checkbox'||el.tagName==='SELECT';
+ if(disc||!spend){commit();spend=!disc}
+ const v=el.type==='checkbox'?el.checked:el.type==='number'?(el.value===''?'':parseFloat(el.value)):el.value;
+ if(el.dataset.sk){sc[el.dataset.sk]=v}
+ else if(el.dataset.pk){const p=sc.parts[+el.dataset.pi];p[el.dataset.pk]=el.dataset.pk==='w'?(+v||0):v}
+ else return;
+ persist();
+ if(disc||el.dataset.sk==='name')renderSecKeep();else{$('#secPrev .sheet').innerHTML=sectionSVG(sc).svg;const h=$('#secForm h3:nth-of-type(2)');if(h)h.textContent=`Thành phần (trái → phải) · tổng ${fmt(sc.parts.reduce((a,p)=>a+(+p.w||0),0))} m`}
+});
+function renderSecKeep(){const a=document.activeElement,sel2=a?(a.dataset.sk?`[data-sk="${a.dataset.sk}"]`:a.dataset.pk?`[data-pk="${a.dataset.pk}"][data-pi="${a.dataset.pi}"]`:null):null;renderSec();if(sel2)$('#secForm '+sel2)?.focus()}
+async function onSecClick(e){
+ const b=e.target.closest('button');if(!b)return;const sc=sec(),a=b.dataset.sa,i=+b.dataset.pi;
+ if(b.dataset.pre){commit();const keep={name:sc.name,cap:sc.cap,setL:sc.setL,setR:sc.setR,bld:sc.bld,cars:sc.cars,slope:sc.slope};S.sections[S.secIdx]=Object.assign(mkSection(sc.name,b.dataset.pre),keep,{cap:''});renderSec();persist();return}
+ if(!a)return;
+ if(a==='up'&&i>0){commit();const p=sc.parts.splice(i,1)[0];sc.parts.splice(i-1,0,p)}
+ if(a==='dn'&&i<sc.parts.length-1){commit();const p=sc.parts.splice(i,1)[0];sc.parts.splice(i+1,0,p)}
+ if(a==='rm'&&sc.parts.length>1){commit();sc.parts.splice(i,1)}
+ if(a==='add'){commit();sc.parts.push({t:'sidewalk',w:4,tree:true,lamp:false,lanes:0})}
+ if(a==='new'){commit();const n=S.sections.length+1;S.sections.push(mkSection(`MẶT CẮT ${n}-${n}`,'20,5'));S.secIdx=S.sections.length-1}
+ if(a==='copy'){commit();const c=JSON.parse(JSON.stringify(sc));const n=S.sections.length+1;c.name=`MẶT CẮT ${n}-${n}`;S.sections.push(c);S.secIdx=S.sections.length-1}
+ if(a==='delSec'){commit();S.sections.splice(S.secIdx,1);S.secIdx=0}
+ if(a==='png'){await exportSection();return}
+ if(a==='pngAll'){for(const s of S.sections){await exportSection(s)}return}
+ if(a==='ins'){const r=sectionSVG(sc);const href='data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(r.svg)));const u=U();const c=viewCenter();const w=(S.bg?S.bg.w:2000)*.38,h=w*r.h/r.w;
+  commit();const o={id:uid(),type:'image',x:c.x-w/2,y:c.y-h/2,w,h,href,border:true};S.objects.push(o);showView('map');setTool('select');select(o.id);render();toast('Đã chèn mặt cắt vào bản đồ — kéo để đặt vị trí');return}
+ renderSec();persist();
+}
+$('#secForm').addEventListener('click',onSecClick);
+$('#secPrev').addEventListener('click',onSecClick);
+async function exportSection(s){const sc=s||sec(),r=sectionSVG(sc);try{const blob=await svgToPng(r.svg,r.w*2,r.h*2);await saveFile(slug(sc.name)+'.png',blob)}catch(err){toast(err.message)}}
+
+/* ---------- demo ---------- */
+function rng(seed){return()=>(seed=(seed*16807)%2147483647)/2147483647}
+function demoBg(){
+ const W=2000,H=1400,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),R=rng(7);
+ x.fillStyle='#f4f1ea';x.fillRect(0,0,W,H);
+ const LU=[['#fff3a3','ONM'],['#ffe066','ONM'],['#f7b2a8','TMDV'],['#c6e6a5','CXCC'],['#f9c98c','GD'],['#e6c1e8','YT'],['#ffd6a5','HH'],['#a9d18e','CX']];
+ const xs=[0,280,320,880,920,1480,1520,2000],ys=[0,330,370,880,920,1400];
+ for(let i=0;i<xs.length-1;i+=2)for(let j=0;j<ys.length-1;j+=2){
+  const x0=xs[i],x1=xs[i+1],y0=ys[j],y1=ys[j+1],mx=(x0+x1)/2,my=(y0+y1)/2;
+  for(const [a,b,c2,d] of [[x0,y0,mx-8,my-8],[mx+8,y0,x1,my-8],[x0,my+8,mx-8,y1],[mx+8,my+8,x1,y1]]){
+   const lu=LU[Math.floor(R()*LU.length)];x.fillStyle=lu[0];x.fillRect(a+6,b+6,c2-a-12,d-b-12);x.strokeStyle='#8a8370';x.lineWidth=1.5;x.strokeRect(a+6,b+6,c2-a-12,d-b-12);
+   x.fillStyle='#5a5446';x.font='600 15px Arial';x.textAlign='center';x.fillText(lu[1]+'-'+(Math.floor(R()*20)+1),(a+c2)/2,(b+d)/2+5);
+  }
+ }
+ x.strokeStyle='#7fb7e6';x.lineWidth=34;x.lineCap='round';x.beginPath();x.moveTo(1560,-20);x.bezierCurveTo(1700,400,1850,700,2040,1100);x.stroke();
+ return{src:c.toDataURL('image/jpeg',.88),w:W,h:H};
+}
+function loadDemo(){
+ S=defaultState();S.bg=demoBg();S.scale=.5;S.demo=true;S.bgOp=.85;
+ const u=2;curCls='truc';
+ const r1=Object.assign(newRoad([{x:240,y:350},{x:1760,y:350}]),{name:'Đường Hùng Vương',lg:'40',l1:'Đi QL1A',l2:'Đi KCN',flow:'both',rep:2});
+ curCls='chinh';const r2_=Object.assign(newRoad([{x:900,y:110},{x:900,y:1290}]),{name:'Đường N1',lg:'30',l1:'Đi trung tâm',l2:'Đi ga đường sắt',rep:2});
+ curCls='lkv';const r3=Object.assign(newRoad([{x:260,y:900},{x:2000,y:900}]),{name:'Đường D2',lg:'24',rep:2,l1:'Đi Tân Lập'});
+ curCls='kv';const r4=Object.assign(newRoad([{x:300,y:0},{x:300,y:1400}]),{name:'Đường N2',lg:'20,5',rep:2}),r5=Object.assign(newRoad([{x:1500,y:0},{x:1500,y:1400}]),{name:'Đường N3',lg:'20,5',rep:2});
+ curCls='nb';const r6=Object.assign(newRoad([{x:320,y:625},{x:880,y:625}]),{name:'Đường nội bộ',lg:'13',glow:false});
+ S.objects.push(r4,r5,r6,r3,r2_,r1);
+ S.objects.push({id:uid(),type:'area',kind:'parking',pts:[{x:935,y:385},{x:1185,y:385},{x:1185,y:610},{x:935,y:610}],name:'Bãi đỗ xe P1',auto:true,area:'',color:AREA.parking.c,op:.4,hatch:true,glow:true,dashed:false,showIcon:true,s:40,fs:22,dx:0,dy:0,legend:''});
+ S.objects.push({id:uid(),type:'area',kind:'busst',pts:[{x:1535,y:935},{x:1835,y:935},{x:1835,y:1140},{x:1535,y:1140}],name:'Bến xe liên tỉnh',auto:true,area:'',color:AREA.busst.c,op:.4,hatch:true,glow:true,dashed:false,showIcon:true,s:40,fs:22,dx:0,dy:0,legend:''});
+ S.objects.push({id:uid(),type:'symbol',kind:'parking',x:600,y:1150,s:40,fs:22,name:'P2',area:'1800',dx:0,dy:0,legend:''});
+ S.objects.push({id:uid(),type:'symbol',kind:'busstop',x:960,y:760,s:34,fs:20,name:'',area:'',dx:0,dy:0,legend:''});
+ S.objects.push({id:uid(),type:'symbol',kind:'junction',x:900,y:350,s:30,fs:20,name:'',area:'',dx:0,dy:0,legend:''});
+ S.objects.push({id:uid(),type:'cut',pts:[{x:850,y:1230},{x:950,y:1230}],label:'1',fs:26,color:'#111111',flip:false});
+ S.objects.push({id:uid(),type:'legend',x:24,y:985,fs:16,title:'CHÚ THÍCH',op:.95});
+ S.objects.push({id:uid(),type:'north',x:1880,y:110,s:50,color:'#111'});
+ S.objects.push({id:uid(),type:'scalebar',x:1560,y:1350,len:200,seg:4,fs:20});
+ S.objects.push({id:uid(),type:'text',x:1200,y:250,text:'SƠ ĐỒ TỔ CHỨC GIAO THÔNG',fs:40,color:'#b71c1c',bold:true,halo:true,box:true,boxFill:'#ffffff',anchor:'middle',rot:0});
+ S.sections=[Object.assign(mkSection('MẶT CẮT 1-1','30'),{cap:'Đường N1 - Lộ giới 30m'})];
+ curCls='chinh';
+ $('#stNote').textContent='Đang xem bản đồ mẫu — mở nền của bạn để bắt đầu.';
+ renderAll();
+}
+
+/* ---------- boot ---------- */
+function start(d){
+ let st=null;
+ if(d&&Array.isArray(d.objects))st=d;
+ else{try{const j=localStorage.getItem(KEY);if(j){st=JSON.parse(j);const b=localStorage.getItem(KEY+'.bg');if(b){st.bg=JSON.parse(b);bgSaved=st.bg.src}}}catch(e){st=null}}
+ renderTools();
+ if(st){S=Object.assign(defaultState(),st);if(S.demo)$('#stNote').textContent='Đang xem bản đồ mẫu — mở nền của bạn để bắt đầu.';renderAll()}else loadDemo();
+ requestAnimationFrame(fit);
+ window.claude?.hot?.snapshot?.(()=>S);
+}
+const hot=window.claude?.hot;
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
