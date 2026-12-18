@@ -235,17 +235,18 @@ const get=id=>S.objects.find(o=>o.id===id);
 
 const svg=$('#map'),vp=$('#vp'),bgEl=$('#bg'),objsG=$('#objs'),ovG=$('#ov'),stage=$('#stage'),props=$('#props');
 
-function snapshot(){const {bg,...rest}=S;return JSON.stringify(rest)}
-function restore(j){const bg=S.bg;S=Object.assign(defaultState(),JSON.parse(j));S.bg=bg;if(sel&&!get(sel))sel=null;renderAll()}
+function snapshot(){const {bg,cadv,...rest}=S;return JSON.stringify(rest)}
+function restore(j){const bg=S.bg,cadv=S.cadv;S=Object.assign(defaultState(),JSON.parse(j));S.bg=bg;S.cadv=cadv;if(sel&&!get(sel))sel=null;renderAll()}
 function commit(){undoS.push(snapshot());if(undoS.length>120)undoS.shift();redoS.length=0}
 function doUndo(){if(!undoS.length)return toast('Không còn thao tác để hoàn tác');redoS.push(snapshot());restore(undoS.pop())}
 function doRedo(){if(!redoS.length)return;undoS.push(snapshot());restore(redoS.pop())}
 
-let pT=0,bgSaved='';
+let pT=0,bgSaved='',cadSaved=null;
 function persist(){clearTimeout(pT);pT=setTimeout(()=>{
  try{localStorage.setItem(KEY,snapshot())}catch(e){}
  try{if(S.bg&&bgSaved!==S.bg.src){localStorage.setItem(KEY+'.bg',JSON.stringify(S.bg));bgSaved=S.bg.src}if(!S.bg)localStorage.removeItem(KEY+'.bg')}
  catch(e){$('#stNote').textContent='Nền quá lớn để tự lưu trong trình duyệt — hãy dùng “Lưu dự án”.'}
+ try{if(cadSaved!==S.cadv){S.cadv?localStorage.setItem(KEY+'.cad',JSON.stringify(S.cadv)):localStorage.removeItem(KEY+'.cad');cadSaved=S.cadv}}catch(e){}
 },500)}
 
 let tT=0;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2600)}
@@ -253,8 +254,18 @@ let tT=0;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('
 /* ---------- geometry ---------- */
 const sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y}),len=v=>Math.hypot(v.x,v.y),unit=v=>{const l=len(v)||1;return{x:v.x/l,y:v.y/l}};
 const P=p=>`${r2(p.x)},${r2(p.y)}`;
-function pathD(pts,smooth){
+// b[i] = bulge (kiểu AutoCAD, toạ độ màn hình) của đoạn pts[i]→pts[i+1]; 0 = đoạn thẳng
+const hasB=b=>!!b&&b.some(v=>Math.abs(v)>1e-9);
+function arcSeg(a,c,bu){const th=4*Math.atan(bu),ch=len(sub(c,a));if(!ch||Math.abs(bu)<1e-9)return'L'+P(c);const r=ch/(2*Math.abs(Math.sin(th/2)));return`A${r2(r)},${r2(r)} 0 ${Math.abs(th)>Math.PI?1:0} ${th>0?1:0} ${P(c)}`}
+function segPt(a,c,bu,t){
+ if(Math.abs(bu||0)<1e-9)return{x:a.x+(c.x-a.x)*t,y:a.y+(c.y-a.y)*t};
+ const th=4*Math.atan(bu),dx=c.x-a.x,dy=c.y-a.y,ch=Math.hypot(dx,dy),d=(ch/2)/Math.tan(th/2),cx=(a.x+c.x)/2-dy/ch*d,cy=(a.y+c.y)/2+dx/ch*d,r=Math.hypot(a.x-cx,a.y-cy),a0=Math.atan2(a.y-cy,a.x-cx);
+ return{x:cx+r*Math.cos(a0+th*t),y:cy+r*Math.sin(a0+th*t)};
+}
+const revB=(b,n)=>b?Array.from({length:n},(_,i)=>i<n-1?-(b[n-2-i]||0):0):b;
+function pathD(pts,smooth,b){
  if(!pts.length)return'';
+ if(hasB(b)){let d='M'+P(pts[0]);for(let i=0;i<pts.length-1;i++)d+=arcSeg(pts[i],pts[i+1],b[i]||0);return d}
  if(!smooth||pts.length<3)return'M'+pts.map(P).join('L');
  let d='M'+P(pts[0]);
  for(let i=0;i<pts.length-1;i++){
@@ -269,7 +280,7 @@ function measure(d){mPath.setAttribute('d',d);return mPath}
 function bbox(pts){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of pts){x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)}return{x:x0,y:y0,w:x1-x0,h:y1-y0}}
 function polyArea(pts){let a=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length];a+=p.x*q.y-q.x*p.y}return a/2}
 function centroid(pts){const A=polyArea(pts);if(Math.abs(A)<1e-6){const b=bbox(pts);return{x:b.x+b.w/2,y:b.y+b.h/2}}let cx=0,cy=0;for(let i=0;i<pts.length;i++){const p=pts[i],q=pts[(i+1)%pts.length],f=p.x*q.y-q.x*p.y;cx+=(p.x+q.x)*f;cy+=(p.y+q.y)*f}return{x:cx/(6*A),y:cy/(6*A)}}
-function roadLenPx(o){return measure(pathD(o.pts,o.smooth)).getTotalLength()}
+function roadLenPx(o){return measure(pathD(o.pts,o.smooth,o.b)).getTotalLength()}
 const areaM2=o=>S.scale?Math.abs(polyArea(o.pts))*S.scale*S.scale:null;
 const areaText=o=>{if(o.type==='area'){const v=o.auto&&S.scale?areaM2(o):parseFloat(o.area);return isNaN(v)||v==null?'':`S = ${fmt(v,v>=100?0:1)} m²`}const v=parseFloat(String(o.area).replace(/\./g,'').replace(',','.'));return o.area===''||isNaN(v)?(o.area||''):`S = ${fmt(v,v>=100?0:1)} m²`};
 
@@ -299,8 +310,8 @@ function labelBlock(x,y,lines,fs,o={}){
 function roadLabel(o){return[o.name,o.lg!==''&&o.lg!=null?`LG ${String(o.lg).replace('.',',')}m`:''].filter(Boolean).join(' - ')}
 function drawRoad(o){
  const pts=o.pts;if(pts.length<2)return'';
- const d=pathD(pts,o.smooth),w=+o.w||6,cw=o.casing?Math.max(1,w*.2):0,u=U();
- const b=bbox(pts),pad=w*5;
+ const d=pathD(pts,o.smooth,o.b),w=+o.w||6,cw=o.casing?Math.max(1,w*.2):0,u=U();
+ const b=bbox(hasB(o.b)?sampleRoad(o):pts),pad=w*5;
  let s=`<g data-id="${o.id}">`;
  if(o.glow)s+=`<filter id="gf-${o.id}" filterUnits="userSpaceOnUse" x="${r2(b.x-pad)}" y="${r2(b.y-pad)}" width="${r2(b.w+2*pad)}" height="${r2(b.h+2*pad)}"><feGaussianBlur stdDeviation="${r2(w*.75)}"/></filter><path d="${d}" fill="none" stroke="${o.glowColor||o.color}" stroke-width="${r2(w*2.3)}" stroke-linecap="round" stroke-linejoin="round" opacity=".85" filter="url(#gf-${o.id})"/>`;
  if(o.shadow)s+=`<path d="${d}" transform="translate(${r2(w*.25)},${r2(w*.35)})" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="${r2(w+2*cw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -321,7 +332,8 @@ function drawRoad(o){
  s+=`<path d="${d}" fill="none" stroke="transparent" stroke-width="${r2(w+2*cw+10*u)}" class="hit"/>`;
  // link arrows
  const fs=+o.fs||12*u;
- const ends=[[o.l1,pts[0],pts[1]],[o.l2,pts[pts.length-1],pts[pts.length-2]]];
+ let ends=[[o.l1,pts[0],pts[1]],[o.l2,pts[pts.length-1],pts[pts.length-2]]];
+ if((o.l1||o.l2)&&(o.smooth||hasB(o.b))){const mp=measure(d),L=mp.getTotalLength(),e=Math.min(L/2,2);ends=[[o.l1,pts[0],mp.getPointAtLength(e)],[o.l2,pts[pts.length-1],mp.getPointAtLength(L-e)]]}
  for(const [txt,E,F] of ends){
   if(!txt)continue;
   const v=unit(sub(E,F)),n={x:-v.y,y:v.x},L=Math.max(w*3.2,28*u),hw=Math.max(w*.32,2*u),hh=Math.max(w*.95,7*u);
@@ -336,8 +348,8 @@ function drawRoad(o){
  // label
  const lt=roadLabel(o);
  if(lt&&o.showLabel!==false){
-  let lp=pts;if(pts[0].x>pts[pts.length-1].x)lp=[...pts].reverse();
-  const ld=pathD(lp,o.smooth);
+  let lp=pts,lb=o.b;if(pts[0].x>pts[pts.length-1].x){lp=[...pts].reverse();lb=revB(o.b,pts.length)}
+  const ld=pathD(lp,o.smooth,lb);
   const dy=o.lpos==='a'?-(w/2+cw+fs*.35):o.lpos==='b'?(w/2+cw+fs*.95):fs*.35;
   s+=`<path id="lp-${o.id}" d="${ld}" fill="none" stroke="none"/>`;
   const n=Math.max(1,Math.min(8,+o.rep||1));
@@ -441,6 +453,7 @@ function drawLegend(o){
  });
  return s+'</g>';
 }
+function sampleRoad(o){const out=[o.pts[0]];for(let i=0;i<o.pts.length-1;i++){const bu=o.b?.[i]||0;if(Math.abs(bu)<1e-9){out.push(o.pts[i+1]);continue}for(let k=1;k<=16;k++)out.push(segPt(o.pts[i],o.pts[i+1],bu,k/16))}return out}
 const DRAW={road:drawRoad,area:drawArea,symbol:drawSymbol,text:drawText,cut:drawCut,north:drawNorth,scalebar:drawScalebar,image:drawImage,legend:drawLegend};
 
 /* ---------- render ---------- */
@@ -464,7 +477,7 @@ function renderOverlay(){
  const o=sel&&get(sel);
  if(o){
   if(o.pts){
-   s+=`<path d="M${o.pts.map(P).join('L')}${o.type==='area'?'Z':''}" fill="none" stroke="#00b0ff" stroke-width="${sw}" stroke-dasharray="${4/k} ${3/k}" pointer-events="none"/>`;
+   s+=`<path d="${o.type==='road'?pathD(o.pts,o.smooth,o.b):'M'+o.pts.map(P).join('L')+(o.type==='area'?'Z':'')}" fill="none" stroke="#00b0ff" stroke-width="${sw}" stroke-dasharray="${4/k} ${3/k}" pointer-events="none"/>`;
    o.pts.forEach((p,i)=>s+=`<circle data-h="${o.id}:${i}" cx="${r2(p.x)}" cy="${r2(p.y)}" r="${r}" fill="#fff" stroke="#00b0ff" stroke-width="${sw*1.4}" style="cursor:move"/>`);
   }else{
    const g=objsG.querySelector(`[data-id="${o.id}"]`);
@@ -476,6 +489,7 @@ function renderOverlay(){
     }}
   }
  }
+ if(tool==='pick'&&pickHover){const L=pickHover;s+=`<path d="M${pickPts(L).map(P).join('L')}" fill="none" stroke="#00e5ff" stroke-opacity=".85" stroke-width="${r2(Math.max(4/k,clsOf(curCls).w*U()*.8))}" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>`}
  const dr=draft||scaleDraft;
  if(dr){
   const pts=draft?[...dr.pts,lastP]:dr.pts,col=dr.type==='scale'||!draft?'#ff1744':'#00b0ff';
@@ -505,12 +519,14 @@ const ICO={
  cut:'<path d="M3 10h14" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2 1 2"/><path d="M3 4v12M17 4v12" stroke="currentColor" stroke-width="3"/>',
  text:'<path d="M4 4h12M10 4v13" stroke="currentColor" stroke-width="2.4"/>',
  scale:'<path d="M2 14h16M2 10v8M18 10v8M10 12v4" stroke="currentColor" stroke-width="1.8"/>',
+ pick:'<path d="M2 15C7 13 9 6 18 4" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 1.6 1 1.6" fill="none"/><path d="M8 9l3 9 1.4-3.6L16 13z" fill="currentColor"/>',
  pan:'<path d="M10 2v16M2 10h16M10 2l-3 3M10 2l3 3M10 18l-3-3M10 18l3-3M2 10l3-3M2 10l3 3M18 10l-3-3M18 10l-3 3" stroke="currentColor" stroke-width="1.5" fill="none"/>',
 };
-const TOOLS=[['select','Chọn / sửa','V'],['pan','Di chuyển nền','H'],['road','Tuyến đường','R'],['area','Khu đất / bãi đỗ','A'],['symbol','Kí hiệu','S'],['cut','Vị trí mặt cắt','C'],['text','Chữ ghi chú','T'],['scale','Đặt tỉ lệ nền','K']];
+const TOOLS=[['select','Chọn / sửa','V'],['pan','Di chuyển nền','H'],['road','Tuyến đường','R'],['pick','Lấy tim tuyến từ CAD','P'],['area','Khu đất / bãi đỗ','A'],['symbol','Kí hiệu','S'],['cut','Vị trí mặt cắt','C'],['text','Chữ ghi chú','T'],['scale','Đặt tỉ lệ nền','K']];
 const HINT={
  select:'Bấm chọn đối tượng, kéo để di chuyển. Kéo nút tròn để sửa đỉnh; bấm đúp lên tuyến để thêm đỉnh; Alt+bấm đỉnh để xóa đỉnh. Lăn chuột để thu phóng, giữ Space để kéo nền.',
  pan:'Kéo để di chuyển nền. Lăn chuột để thu phóng.',
+ pick:'Rê chuột lên tim đường của bản vẽ CAD (nét sáng lên), bấm để biến thành tuyến — giữ nguyên cung tròn. Shift+bấm để nối thêm đoạn vào tuyến đang chọn. Sau đó gõ tên, lộ giới ở bảng bên phải.',
  road:'Bấm từng điểm dọc tuyến; bấm đúp hoặc Enter để kết thúc, Esc để hủy. Điểm tự bắt vào đỉnh tuyến có sẵn; giữ Shift để vẽ thẳng góc.',
  area:'Bấm các đỉnh khu đất (bãi đỗ xe, bến xe…); bấm đúp hoặc Enter để khép vùng.',
  symbol:'Bấm lên bản đồ để đặt kí hiệu đã chọn ở cột trái.',
@@ -522,17 +538,21 @@ function renderTools(){
  $('#tools').innerHTML=TOOLS.map(([id,n,k])=>`<button data-tool="${id}" class="${tool===id?'on':''}"><svg width="20" height="20" viewBox="0 0 20 20">${ICO[id]}</svg>${n}<kbd>${k}</kbd></button>`).join('')+
  `<h3>Chèn nhanh</h3><div class="tools"><button data-ins="legend">Bảng chú thích</button><button data-ins="north">Mũi tên hướng Bắc</button><button data-ins="scalebar">Thước tỉ lệ</button><button data-ins="title">Tiêu đề bản vẽ</button></div>`;
  let p='';
- if(tool==='road'||tool==='select')p=`<h3>Cấp đường (tuyến mới)</h3><div class="palette">${ROAD_CLS.map(c=>`<button data-cls="${c.id}" class="${curCls===c.id?'on':''}"><span class="sw" style="background:${c.color};--c2:${c.casing}"></span>${c.name}</button>`).join('')}</div>`;
+ if(tool==='pick'){const lays=lastCad?lastCad.model.layers.map(l=>l.name):S.cadv?[S.cadv.layer]:[];
+  p=lays.length?`<h3>Layer tim đường</h3><select id="pickLay" style="width:100%">${S.cadv?.layer==null?'<option value="">— chọn layer —</option>':''}${lays.map(n=>`<option${n===S.cadv?.layer?' selected':''}>${esc(n)}</option>`).join('')}</select><p class="note" style="margin:4px 0 0">${S.cadv?.layer!=null?fmt(S.cadv.lines.length)+' đường trên layer này':'Không thấy layer HTKT_GT_Timduong, hãy chọn layer chứa tim đường.'}${!lastCad&&S.cadv?' · Mở lại file CAD để đổi layer.':''}</p>`
+   :'<p class="note">Hãy mở bản vẽ AutoCAD (DWG/DXF) làm nền trước, rồi dùng công cụ này để bấm chọn tim đường.</p>'}
+ if(tool==='road'||tool==='select'||tool==='pick')p+=`<h3>Cấp đường (tuyến mới)</h3><div class="palette">${ROAD_CLS.map(c=>`<button data-cls="${c.id}" class="${curCls===c.id?'on':''}"><span class="sw" style="background:${c.color};--c2:${c.casing}"></span>${c.name}</button>`).join('')}</div>`;
  if(tool==='symbol')p=`<h3>Loại kí hiệu</h3><div class="palette">${Object.entries(SYM).map(([k,v])=>`<button data-sym="${k}" class="${curSym===k?'on':''}"><svg width="20" height="20" viewBox="-10 -10 20 20">${icon(k,18)}</svg>${v.name}</button>`).join('')}</div>`;
  if(tool==='area')p=`<h3>Loại khu đất</h3><div class="palette">${Object.entries(AREA).map(([k,v])=>`<button data-area="${k}" class="${curArea===k?'on':''}"><span class="sw" style="background:${v.c}66;--c2:${v.c}"></span>${v.name}</button>`).join('')}</div>`;
  $('#pal').innerHTML=p;
  svg.classList.toggle('sel',tool==='select');svg.classList.toggle('pan',tool==='pan');
  $('#hint').textContent=HINT[tool]||'';
 }
-function setTool(t){if(draft&&t!==tool)draft=null;tool=t;renderTools();renderOverlay()}
+function setTool(t){if(draft&&t!==tool)draft=null;pickHover=null;tool=t;renderTools();renderOverlay()}
 $('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tool)setTool(b.dataset.tool);if(b.dataset.ins)insertQuick(b.dataset.ins)});
+$('#pal').addEventListener('change',e=>{if(e.target.id==='pickLay'&&lastCad){setPickLayer(e.target.value);renderTools()}});
 $('#pal').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
- if(b.dataset.cls){curCls=b.dataset.cls;const o=sel&&get(sel);if(o&&o.type==='road'&&tool==='select'){commit();o.cls=curCls;applyCls(o);render();renderProps()}else if(tool!=='road')setTool('road')}
+ if(b.dataset.cls){curCls=b.dataset.cls;const o=sel&&get(sel);if(o&&o.type==='road'&&tool==='select'){commit();o.cls=curCls;applyCls(o);render();renderProps()}else if(tool!=='road'&&tool!=='pick')setTool('road')}
  if(b.dataset.sym)curSym=b.dataset.sym;if(b.dataset.area)curArea=b.dataset.area;renderTools()});
 
 function applyCls(o){const c=clsOf(o.cls);if(!c)return;Object.assign(o,{color:c.color,casingColor:c.casing,w:r2(c.w*U()),dash:!!c.dash,rail:!!c.rail})}
@@ -584,14 +604,14 @@ function renderProps(){
  const u=U();
  if(o.type==='road'){
   const L=S.scale?` · dài ${fmt(roadLenPx(o)*S.scale,0)} m`:'';
-  h=`<p class="ptitle">Tuyến đường${L}</p>
+  h=`<p class="ptitle">Tuyến đường${L}</p>${hasB(o.b)?'<p class="note" style="margin:0">Có cung tròn lấy từ bản vẽ CAD.</p>':''}
   ${F.text('name','Tên đường',o.name,'vd. Đường D1')}
   <div class="row">${F.text('lg','Lộ giới (m)',o.lg,'vd. 30')}${F.sel('cls','Cấp đường',o.cls,ROAD_CLS.map(c=>[c.id,c.name]))}</div>
   <div class="btns"><button data-act="toSection">Tạo mặt cắt theo lộ giới</button></div>
   <h3>Hiển thị tuyến</h3>
   <div class="row">${F.color('color','Màu tuyến',o.color)}${F.color('casingColor','Màu viền',o.casingColor)}</div>
   <label>Bề rộng nét: ${fmt(o.w,1)} px<input type="range" min="${r2(u)}" max="${r2(40*u)}" step="${r2(u/2)}" data-k="w" data-t="n" value="${o.w}"></label>
-  ${F.chk('casing','Viền tuyến',o.casing)}${F.chk('glow','Hiệu ứng phát sáng',o.glow)}${F.chk('shadow','Đổ bóng',o.shadow)}${F.chk('center','Vạch tim đường',o.center)}${F.chk('smooth','Bo cong tuyến',o.smooth)}${F.chk('dash','Nét đứt (đường dự kiến)',o.dash)}
+  ${F.chk('casing','Viền tuyến',o.casing)}${F.chk('glow','Hiệu ứng phát sáng',o.glow)}${F.chk('shadow','Đổ bóng',o.shadow)}${F.chk('center','Vạch tim đường',o.center)}${hasB(o.b)?'':F.chk('smooth','Bo cong tuyến',o.smooth)}${F.chk('dash','Nét đứt (đường dự kiến)',o.dash)}
   ${o.glow?F.color('glowColor','Màu phát sáng',o.glowColor||o.color):''}
   ${F.sel('flow','Mũi tên hướng lưu thông',o.flow||'none',[['none','Không'],['fwd','Một chiều (theo hướng vẽ)'],['back','Một chiều (ngược hướng vẽ)'],['both','Hai chiều']])}
   <h3>Nhãn tên đường</h3>
@@ -663,7 +683,7 @@ props.addEventListener('click',async e=>{
  if(a==='cancelScale'){scaleDraft=null;renderOverlay();renderProps();return}
  if(a==='toolScale'){setTool('scale');return}
  if(a==='reCad'&&lastCad){openCad(null,lastCad);return}
- if(a==='rmBg'){commit();S.bg=null;setBg();render();renderProps();return}
+ if(a==='rmBg'){commit();S.bg=null;S.cadv=null;lastCad=null;setBg();render();renderProps();return}
  if(a==='copyStats'){const roads=S.objects.filter(x=>x.type==='road');let t='Tên đường\tLộ giới (m)\tChiều dài (m)\n'+roads.map(r=>`${r.name}\t${r.lg}\t${S.scale?Math.round(roadLenPx(r)*S.scale):''}`).join('\n');
   const ar=S.objects.filter(x=>x.type==='area'||(x.type==='symbol'&&x.area));if(ar.length)t+='\n\nTên\tLoại\tDiện tích\n'+ar.map(x=>`${x.name}\t${(x.type==='area'?AREA:SYM)[x.kind]?.name}\t${areaText(x).replace('S = ','')}`).join('\n');
   try{await navigator.clipboard.writeText(t);toast('Đã sao chép bảng thống kê')}catch(err){toast('Trình duyệt không cho sao chép')}return}
@@ -673,7 +693,7 @@ props.addEventListener('click',async e=>{
  if(a==='dup')dupSel();
  if(a==='up'&&i<S.objects.length-1){commit();S.objects.splice(i,1);S.objects.splice(i+1,0,o);render()}
  if(a==='down'&&i>0){commit();S.objects.splice(i,1);S.objects.splice(i-1,0,o);render()}
- if(a==='reverse'){commit();o.pts.reverse();[o.l1,o.l2]=[o.l2,o.l1];render();renderProps()}
+ if(a==='reverse'){commit();if(o.b)o.b=revB(o.b,o.pts.length);o.pts.reverse();[o.l1,o.l2]=[o.l2,o.l1];render();renderProps()}
  if(a==='toSection'){const lg=parseFloat(String(o.lg).replace(',','.'));const keys=Object.keys(SEC_PRE);const key=keys.find(k=>Math.abs(parseFloat(k.replace(',','.'))-lg)<.01);
   commit();const n=S.sections.length+1;const sec=mkSection(`MẶT CẮT ${n}-${n}`,key||'30');sec.cap=[o.name,o.lg?`Lộ giới ${String(o.lg).replace('.',',')}m`:''].filter(Boolean).join(' - ');
   if(!key&&lg>0){const k2=lg/30;sec.parts.forEach(p=>p.w=r2(p.w*k2))}
@@ -699,13 +719,14 @@ svg.addEventListener('pointerdown',e=>{
   const h=e.target.closest('[data-h]');
   if(h){const [id,i]=h.dataset.h.split(':'),o=get(id);
    if(i==='rs'){drag={m:'rs',o,p0:p,w0:o.w,h0:o.h,c:false};return}
-   if(e.altKey){const min=o.type==='area'?3:2;if(o.pts.length>min){commit();o.pts.splice(+i,1);render()}return}
+   if(e.altKey){const min=o.type==='area'?3:2;if(o.pts.length>min){commit();o.pts.splice(+i,1);if(o.b){o.b.splice(+i,1);if(+i>0)o.b[+i-1]=0;o.b[o.b.length-1]=0;if(!hasB(o.b))delete o.b}render();renderProps()}return}
    drag={m:'v',o,i:+i,c:false};return}
   const t=e.target.closest('[data-id]');
   if(t){const o=get(t.dataset.id);if(sel!==o.id)select(o.id);drag={m:'move',o,last:p,c:false};return}
   if(sel)select(null);
   drag={m:'pan',sx:e.clientX,sy:e.clientY,tx:view.tx,ty:view.ty};return;
  }
+ if(tool==='pick'){if(e.detail<2)pickClick(p,e.shiftKey);return}
  if(['road','area','cut','scale'].includes(tool)){
   const q=snap(p,null,e);
   if(!draft){draft={type:tool,pts:[q]};if(tool==='scale'){scaleDraft=null;renderProps()}}
@@ -723,7 +744,7 @@ svg.addEventListener('pointerdown',e=>{
 svg.addEventListener('pointermove',e=>{
  const p=toWorld(e);lastP=p;
  $('#stXY').textContent=`${Math.round(p.x)}, ${Math.round(p.y)}`+(S.scale?` px · ${fmt(p.x*S.scale,1)}, ${fmt(p.y*S.scale,1)} m`:' px');
- if(!drag){if(draft)renderOverlay();return}
+ if(!drag){if(tool==='pick'){const h=pickAt(p);if(h!==pickHover){pickHover=h;renderOverlay()}}if(draft)renderOverlay();return}
  if(drag.m==='pan'){view.tx=drag.tx+e.clientX-drag.sx;view.ty=drag.ty+e.clientY-drag.sy;applyView();return}
  if(!drag.c){commit();drag.c=true}
  const o=drag.o;
@@ -732,14 +753,18 @@ svg.addEventListener('pointermove',e=>{
  if(drag.m==='rs'){o.w=Math.max(20,drag.w0+(p.x-drag.p0.x));o.h=o.w*drag.h0/drag.w0}
  render();
 });
+svg.addEventListener('pointerleave',()=>{if(pickHover){pickHover=null;renderOverlay()}});
 svg.addEventListener('pointerup',()=>{if(drag&&drag.c&&drag.o)renderProps();drag=null;svg.style.cursor=''});
 svg.addEventListener('dblclick',e=>{
  if(draft&&(draft.type==='road'||draft.type==='area')){finishDraft();return}
  if(tool!=='select')return;
- const t=e.target.closest('[data-id]');if(!t)return;const o=get(t.dataset.id);if(!o||!o.pts||o.type==='cut')return;
+ const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-id]');if(!t)return;const o=get(t.dataset.id);if(!o||!o.pts||o.type==='cut')return;
  const p=toWorld(e);let bi=-1,bd=1e9,bp=null;const n=o.pts.length,segs=o.type==='area'?n:n-1;
- for(let i=0;i<segs;i++){const a=o.pts[i],b=o.pts[(i+1)%n],ab=sub(b,a),t2=Math.max(0,Math.min(1,((p.x-a.x)*ab.x+(p.y-a.y)*ab.y)/((ab.x**2+ab.y**2)||1))),q={x:a.x+ab.x*t2,y:a.y+ab.y*t2},d=len(sub(p,q));if(d<bd){bd=d;bi=i;bp=q}}
- if(bi>=0){commit();o.pts.splice(bi+1,0,bp);render()}
+ let bt=0;
+ for(let i=0;i<segs;i++){const a=o.pts[i],b=o.pts[(i+1)%n],bu=o.b?.[i]||0;
+  if(Math.abs(bu)>1e-9){for(let k=1;k<64;k++){const t=k/64,q=segPt(a,b,bu,t),d=len(sub(p,q));if(d<bd){bd=d;bi=i;bp=q;bt=t}}continue}
+  const ab=sub(b,a),t2=Math.max(0,Math.min(1,((p.x-a.x)*ab.x+(p.y-a.y)*ab.y)/((ab.x**2+ab.y**2)||1))),q={x:a.x+ab.x*t2,y:a.y+ab.y*t2},d=len(sub(p,q));if(d<bd){bd=d;bi=i;bp=q;bt=0}}
+ if(bi>=0){commit();o.pts.splice(bi+1,0,bp);if(o.b){const at=Math.atan(o.b[bi]||0);o.b.splice(bi,1,Math.tan(at*bt),Math.tan(at*(1-bt)))}render()}
 });
 svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
 svg.addEventListener('contextmenu',e=>{if(draft){e.preventDefault();finishDraft()}});
@@ -806,14 +831,62 @@ async function openBg(file){
   if(/pdf$/i.test(file.type)||/\.pdf$/i.test(file.name))bg=await pdfToImage(file);
   else{const src=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)});bg={src,...await imgSize(src)}}
   if(!bg)return;
-  const hadObjs=S.objects.length;commit();S.bg=bg;
+  const hadObjs=S.objects.length;commit();S.bg=bg;S.cadv=null;lastCad=null;
   if(hadObjs&&S.demo){S.objects=[];S.scale=null;S.demo=false;$('#stNote').textContent=''}
   S.name=slug(file.name.replace(/\.[^.]+$/,''));
   setBg();render();renderProps();fit();toast('Đã mở nền: '+file.name+' — hãy “Đặt tỉ lệ nền” để tính diện tích, chiều dài');
  }catch(err){toast('Lỗi mở file: '+(err.message||err))}
 }
 /* ---------- AutoCAD DWG/DXF ---------- */
-let cadMod=null,lastCad=null;
+let cadMod=null,lastCad=null,pickHover=null,pickIdx=null;
+const TIM_RE=/^htkt_gt_tim_?duong$/i,TIM_RE2=/tim.?duong|tim.?tuyen|center.?line|^tim$/i;
+// S.cadv = {layer, lines:[{p:[x,y,...], v:[x,y,bulge,...]|null, cl}]} — toạ độ pixel nền, chỉ giữ layer tim đường
+function setPickLayer(name){
+ const m=lastCad?.model,t=lastCad?.tf;if(!m||!t)return;
+ if(!name){S.cadv=null;pickIdx=null;return}
+ const X=x=>r2((x-t.x)*t.k),Y=y=>r2((t.y+t.h-y)*t.k),lines=[];
+ for(const q of m.prims){if(q.k!=='s'||q.l!==name)continue;const p=[];for(let i=0;i<q.p.length;i+=2)p.push(X(q.p[i]),Y(q.p[i+1]));
+  let v=null;if(q.v){v=[];for(let i=0;i<q.v.length;i+=3)v.push(X(q.v[i]),Y(q.v[i+1]),-q.v[i+2])}
+  lines.push({p,v,cl:q.cl})}
+ S.cadv={layer:name,lines};pickIdx=null;pickHover=null;persist();
+}
+function autoPickLayer(m){const ls=m.layers.map(l=>l.name);return ls.find(n=>TIM_RE.test(n))||ls.find(n=>TIM_RE2.test(n.replace(/[_\s-]/g,'')))||ls.find(n=>TIM_RE2.test(n))||ls.find(n=>/(^|[_\-\s])tim($|[_\-\s])/i.test(n))||null}
+const pickPts=L=>{const a=[];for(let i=0;i<L.p.length;i+=2)a.push({x:L.p[i],y:L.p[i+1]});return a};
+function pickAt(p){
+ const lines=S.cadv?.lines;if(!lines?.length)return null;
+ if(!pickIdx||pickIdx.src!==lines){pickIdx={src:lines,bb:lines.map(L=>{let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;for(let i=0;i<L.p.length;i+=2){x0=Math.min(x0,L.p[i]);x1=Math.max(x1,L.p[i]);y0=Math.min(y0,L.p[i+1]);y1=Math.max(y1,L.p[i+1])}return[x0,y0,x1,y1]})}}
+ const tol=9/view.k;let best=null,bd=tol;
+ lines.forEach((L,j)=>{const b=pickIdx.bb[j];if(p.x<b[0]-bd||p.x>b[2]+bd||p.y<b[1]-bd||p.y>b[3]+bd)return;const a=L.p;
+  for(let i=0;i+3<a.length;i+=2){const ax=a[i],ay=a[i+1],dx=a[i+2]-ax,dy=a[i+3]-ay,l2=dx*dx+dy*dy,t=l2?Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/l2)):0,d=Math.hypot(p.x-ax-dx*t,p.y-ay-dy*t);if(d<bd){bd=d;best=L}}});
+ return best;
+}
+function simplify(pts,tol){if(pts.length<3)return pts;const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
+ while(st.length){const[a,b]=st.pop();const A=pts[a],B=pts[b],dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1;let mi=-1,md=tol;for(let i=a+1;i<b;i++){const d=Math.abs((pts[i].x-A.x)*dy-(pts[i].y-A.y)*dx)/L;if(d>md){md=d;mi=i}}if(mi>0){keep[mi]=1;st.push([a,mi],[mi,b])}}
+ return pts.filter((_,i)=>keep[i])}
+function lineGeom(L){
+ let pts,b;
+ if(L.v){pts=[];b=[];for(let i=0;i<L.v.length;i+=3){pts.push({x:L.v[i],y:L.v[i+1]});b.push(L.v[i+2]||0)}if(L.cl&&pts.length>2){pts.push({...pts[0]});b.push(0)}else b[b.length-1]=0}
+ else{pts=simplify(pickPts(L),.15*U());b=pts.map(()=>0)}
+ const P2=[],B2=[];pts.forEach((q,i)=>{if(P2.length&&len(sub(q,P2[P2.length-1]))<1e-6){B2[B2.length-1]=b[i];return}P2.push(q);B2.push(b[i])});
+ return{pts:P2,b:hasB(B2)?B2:null};
+}
+function pickClick(p,shift){
+ const L=pickAt(p);if(!L)return toast('Không có tim đường nào ở chỗ bấm — rê chuột tới khi nét sáng lên rồi bấm.');
+ const g=lineGeom(L);if(g.pts.length<2)return;
+ const o=sel&&get(sel);
+ if(shift&&o&&o.type==='road'){
+  const n=o.pts.length,ob=o.b||o.pts.map(()=>0),gb=g.b||g.pts.map(()=>0),tol=Math.max(12/view.k,U()*1.5),near=(a,c)=>len(sub(a,c))<tol;
+  const A0=o.pts[0],A1=o.pts[n-1],B0=g.pts[0],B1=g.pts[g.pts.length-1];
+  let pts,b;const rv=()=>({pts:[...g.pts].reverse(),b:revB(gb,g.pts.length)});
+  if(near(A1,B0)||near(A1,B1)){const h=near(A1,B0)?{pts:g.pts,b:gb}:rv();pts=[...o.pts,...h.pts.slice(1)];b=[...ob.slice(0,n-1),...h.b]}
+  else if(near(A0,B1)||near(A0,B0)){const h=near(A0,B1)?{pts:g.pts,b:gb}:rv();pts=[...h.pts.slice(0,-1),...o.pts];b=[...h.b.slice(0,h.pts.length-1),...ob]}
+  else return toast('Đoạn này không nối liền với đầu tuyến đang chọn.');
+  commit();o.pts=pts;o.b=hasB(b)?b:undefined;if(o.b)o.smooth=false;render();renderProps();toast('Đã nối thêm đoạn vào tuyến');return;
+ }
+ commit();const r=newRoad(g.pts);if(g.b)r.b=g.b;S.objects.push(r);sel=r.id;render();renderProps();
+ setTimeout(()=>props.querySelector('[data-k=name]')?.focus(),0);
+}
+
 const UNITS=[['1','Mét (m)'],['0.001','Milimét (mm)'],['0.01','Xentimét (cm)'],['1000','Kilômét (km)'],['0.3048','Feet'],['0.0254','Inch']];
 function useBg(bg,name){
  const hadObjs=S.objects.length;commit();S.bg=bg;
@@ -876,7 +949,10 @@ async function openCad(file,reuse){
   const name=file?.name||reuse.name;
   if(reuse){commit();S.bg={src,w:out.W,h:out.H};setBg();render();toast('Đã vẽ lại nền theo layer đã chọn')}
   else{useBg({src,w:out.W,h:out.H},name);S.scale=(+o.unit)/out.k;render();renderProps();toast(`Đã mở ${name} · tỉ lệ tự đặt theo bản vẽ: 1 px = ${fmt(S.scale,4)} m`)}
-  lastCad={model:m,name,opts:{...o,hidden:[...o.hidden]}};
+  const tf={x:box.x,y:box.y,h:box.h,k:out.k};
+  lastCad={model:m,name,tf,opts:{...o,hidden:[...o.hidden]}};
+  if(!reuse||!S.cadv){const ln=(S.cadv&&m.layers.some(l=>l.name===S.cadv.layer))?S.cadv.layer:autoPickLayer(m);setPickLayer(ln);if(ln)toast(`Đã nhận layer tim đường “${ln}” (${S.cadv.lines.length} đường) — dùng công cụ “Lấy tim tuyến từ CAD” (P).`)}
+  renderTools();
   renderProps();
  }catch(err){toast('Lỗi dựng ảnh: '+(err.message||err)+'. Thử giảm độ phân giải.')}
 }
@@ -1106,7 +1182,7 @@ function loadDemo(){
 function start(d){
  let st=null;
  if(d&&Array.isArray(d.objects))st=d;
- else{try{const j=localStorage.getItem(KEY);if(j){st=JSON.parse(j);const b=localStorage.getItem(KEY+'.bg');if(b){st.bg=JSON.parse(b);bgSaved=st.bg.src}}}catch(e){st=null}}
+ else{try{const j=localStorage.getItem(KEY);if(j){st=JSON.parse(j);const b=localStorage.getItem(KEY+'.bg');if(b){st.bg=JSON.parse(b);bgSaved=st.bg.src}const cv=localStorage.getItem(KEY+'.cad');if(cv){st.cadv=JSON.parse(cv);cadSaved=st.cadv}}}catch(e){st=null}}
  renderTools();
  if(st){S=Object.assign(defaultState(),st);if(S.demo)$('#stNote').textContent='Đang xem bản đồ mẫu — mở nền của bạn để bắt đầu.';renderAll()}else loadDemo();
  requestAnimationFrame(fit);

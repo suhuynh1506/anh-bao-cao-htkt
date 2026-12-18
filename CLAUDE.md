@@ -7,3 +7,5 @@
 - Trong artifact, tải file phải qua `claude.use("downloads")`; ngoài artifact thì dùng thẻ `<a download>`.
 - Các hạng mục khác (thoát nước mưa, cấp nước, thoát nước thải, CTR, cấp điện, viễn thông) đang là "sắp có": chờ người dùng mô tả yêu cầu từng hạng mục.
 - Kiểm thử: chạy `python3 -m http.server`, dùng Playwright mở trang, chụp màn hình; `tools/` chứa file DXF mẫu tạo bằng ezdxf.
+- Tuyến đường có thể có `o.b` (bulge kiểu AutoCAD cho đoạn `pts[i]→pts[i+1]`, toạ độ màn hình, y hướng xuống). Mọi chỗ sửa `o.pts` của tuyến phải giữ `o.b` khớp (thêm/xóa đỉnh, đảo chiều, nối). Đường vẽ qua `pathD(pts,smooth,b)`.
+- `S.cadv` giữ các nét của layer tim đường (pixel nền) để công cụ "Lấy tim tuyến"; không đưa vào undo, lưu riêng khóa localStorage `.cad`. Layer chuẩn của người dùng: `HTKT_GT_Timduong` (polyline có cung tròn).

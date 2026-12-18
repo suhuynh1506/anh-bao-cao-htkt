@@ -8,6 +8,7 @@ Bản đang chạy trên Claude: https://claude.ai/artifact/LCKnu5oaSY6p1UMDKXmw
 ## Đã có (hạng mục Giao thông)
 - Nền bản đồ: ảnh JPG/PNG, PDF (pdf.js từ cdnjs), AutoCAD DWG/DXF (LibreDWG WASM, chọn layer, tự đặt tỉ lệ, chuyển mã TCVN3/VNI).
 - Vẽ tuyến đường theo cấp đường: màu, viền, phát sáng, đổ bóng, vạch tim, bo cong, nét đứt; nhãn tên + lộ giới chạy dọc tuyến; mũi tên liên kết hai đầu; mũi tên hướng lưu thông.
+- Lấy tim tuyến từ CAD (phím P): bấm vào nét tim đường trên nền DWG/DXF để thành tuyến, giữ nguyên cung tròn của polyline; Shift+bấm để nối đoạn. Tự nhận layer `HTKT_GT_Timduong` (hoặc chọn layer khác).
 - Khu đất / kí hiệu: bãi đỗ xe, bến xe, trạm xăng, cầu, nút giao… kèm diện tích (tự tính khi có tỉ lệ).
 - Bảng chú thích tự động, mũi tên Bắc, thước tỉ lệ, tiêu đề, vị trí mặt cắt.
 - Mặt cắt ngang: vỉa hè, lòng đường, dải phân cách, dải cây xanh, làn xe đạp, làn đỗ xe; dim, CGĐĐ, CGXD, tim đường, cây xanh, trụ đèn, xe, độ dốc.
